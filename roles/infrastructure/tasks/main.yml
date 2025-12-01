@@ -1,0 +1,54 @@
+---
+- name: "Erstelle {{ vm_count }} Instanz(en) ({{ vm_image }})"
+  openstack.cloud.server:
+    # Authentifizierung über Skript (Env Vars) oder Datei
+    cloud: "{{ (use_env_auth | default(false) | bool) | ternary(omit, cloud_profile) }}"
+    state: present
+    name: "{{ vm_name_prefix }}-{{ item }}"
+    image: "{{ vm_image }}"
+    flavor: "{{ vm_flavor }}"
+    key_name: "{{ keypair_name }}"
+    security_groups: "{{ security_group }}"
+    
+    # --- NETZWERK KONFIGURATION ---
+    nics:
+      - net-name: "{{ network_name }}"
+    auto_ip: no       # WICHTIG: Keine Floating IP anfordern!
+    wait: yes         # Warte bis VM Status "Active" ist
+    timeout: 300
+    # ------------------------------
+
+    userdata: |
+      #cloud-config
+      package_update: true
+      packages:
+        - python3
+        - python3-pip
+  loop: "{{ range(1, vm_count | int + 1) | list }}"
+  register: openstack_servers
+
+- name: Registriere VMs im Inventar (Interne IP)
+  add_host:
+    # WICHTIG: Wir holen uns die IP direkt aus dem Netzwerk-Objekt, 
+    # da es keine public_v4 gibt.
+    name: "{{ item.server.addresses[network_name][0].addr }}"
+    groups: new_nodes
+    ansible_user: "{{ vm_user }}"
+    ansible_ssh_common_args: '-o StrictHostKeyChecking=no'
+    openstack_name: "{{ item.server.name }}"
+  loop: "{{ openstack_servers.results }}"
+
+- name: Warte auf SSH (Interne IP)
+  wait_for:
+    # Hier nutzen wir auch die interne IP
+    host: "{{ item.server.addresses[network_name][0].addr }}"
+    port: 22
+    search_regex: OpenSSH
+    timeout: 300
+    delay: 5
+  loop: "{{ openstack_servers.results }}"
+
+- name: Debug Output
+  debug:
+    msg: "VM {{ item.server.name }} läuft auf {{ item.server.addresses[network_name][0].addr }}"
+  loop: "{{ openstack_servers.results }}"

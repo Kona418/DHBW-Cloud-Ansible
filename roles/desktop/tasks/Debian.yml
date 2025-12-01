@@ -1,0 +1,42 @@
+---
+- name: Update Cache
+  ansible.builtin.apt:
+    update_cache: yes
+
+# --- Basis Tools für VNC ---
+- name: Installiere VNC Server und noVNC
+  ansible.builtin.apt:
+    name:
+      - tigervnc-standalone-server
+      - novnc
+      - python3-websockify
+      - python3-numpy
+      - dbus-x11  # Wichtig für GNOME/XFCE Kommunikation
+    state: present
+
+# --- Desktop Auswahl ---
+- name: Installiere XFCE
+  ansible.builtin.apt:
+    name: [xfce4, xfce4-goodies]
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'xfce'
+
+- name: Installiere GNOME (Minimal)
+  ansible.builtin.apt:
+    name: [ubuntu-gnome-desktop]
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Installiere KDE Plasma
+  ansible.builtin.apt:
+    name: [kde-plasma-desktop, plasma-nm]
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'kde'
+
+# --- Fix für Ubuntu Paketstruktur ---
+- name: Fix noVNC Pfade (Symlink)
+  ansible.builtin.file:
+    src: /usr/share/novnc/utils/launch.sh
+    dest: /usr/bin/novnc_server
+    state: link
+  ignore_errors: true

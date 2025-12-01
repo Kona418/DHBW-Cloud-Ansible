@@ -1,0 +1,16 @@
+[Unit]
+Description=Keycloak Identity and Access Management
+After=network.target postgresql.service
+
+[Service]
+User=keycloak
+Group=keycloak
+WorkingDirectory=/opt/keycloak
+Environment=KEYCLOAK_ADMIN=admin
+Environment=KEYCLOAK_ADMIN_PASSWORD=admin
+# Wichtig: kc.sh muss ausführbar sein (wird durch entpacken meist erledigt)
+ExecStart=/opt/keycloak/bin/kc.sh start-dev
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

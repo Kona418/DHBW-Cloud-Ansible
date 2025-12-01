@@ -1,0 +1,18 @@
+---
+- name: Installiere PostgreSQL Server und Abhängigkeiten
+  ansible.builtin.dnf:
+    name:
+      - postgresql-server
+      - postgresql-contrib
+      - python3-psycopg2
+      - acl
+    state: present
+
+- name: Prüfe, ob Datenbank bereits initialisiert ist
+  ansible.builtin.stat:
+    path: /var/lib/pgsql/data/PG_VERSION
+  register: pg_init_check
+
+- name: Initialisiere PostgreSQL Datenbank (nur beim ersten Mal)
+  ansible.builtin.command: postgresql-setup --initdb
+  when: not pg_init_check.stat.exists

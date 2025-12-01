@@ -1,0 +1,10 @@
+---
+- name: Installiere PostgreSQL und Abhängigkeiten
+  ansible.builtin.apt:
+    name:
+      - postgresql
+      - postgresql-contrib
+      - python3-psycopg2  # Wichtig: Python-Treiber für Ansible
+      - acl               # Wichtig: Damit Ansible als 'postgres' User agieren kann
+    state: present
+    update_cache: yes

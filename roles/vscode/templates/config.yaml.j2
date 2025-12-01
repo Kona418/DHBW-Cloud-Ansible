@@ -1,0 +1,6 @@
+bind-addr: 0.0.0.0:8080
+auth: password
+# Zugriff auf die Variable, die wir im Prompt gesetzt haben
+password: {{ hostvars['localhost']['vscode_pass'] }}
+cert: false
+user-data-dir: /home/{{ ansible_user }}/.local/share/code-server

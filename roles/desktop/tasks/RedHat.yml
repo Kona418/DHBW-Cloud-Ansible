@@ -1,0 +1,36 @@
+---
+- name: Installiere EPEL Repository (für noVNC)
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Installiere VNC Server und noVNC
+  ansible.builtin.dnf:
+    name: [tigervnc-server, novnc, python3-websockify, numpy]
+    state: present
+
+# --- Desktop Auswahl (über Groups) ---
+- name: Installiere XFCE Gruppe
+  ansible.builtin.dnf:
+    name: "@Xfce"
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'xfce'
+
+- name: Installiere GNOME Gruppe
+  ansible.builtin.dnf:
+    name: "@Server with GUI"
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Installiere KDE Gruppe
+  ansible.builtin.dnf:
+    name: "@KDE Plasma Workspaces"
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'kde'
+
+- name: Setze Standard-Ziel auf GUI (Target)
+  ansible.builtin.file:
+    src: /lib/systemd/system/graphical.target
+    dest: /etc/systemd/system/default.target
+    state: link
+    force: yes

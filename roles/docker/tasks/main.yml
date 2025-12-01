@@ -1,0 +1,15 @@
+---
+- name: Docker Installation (OS-spezifisch)
+  include_tasks: "{{ ansible_os_family }}.yml"
+
+- name: Stelle sicher, dass Docker läuft und aktiviert ist
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: yes
+
+- name: Füge User zur 'docker' Gruppe hinzu
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: yes

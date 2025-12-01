@@ -1,0 +1,8 @@
+---
+system_packages:
+  - curl
+  - git
+  - htop
+  - unzip
+  - python3-venv
+  - software-properties-common

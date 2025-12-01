@@ -1,0 +1,6 @@
+system_packages:
+  - curl
+  - git
+  - htop
+  - unzip
+  - util-linux-user

@@ -1,0 +1,77 @@
+---
+- name: Installiere Pakete (OS-spezifisch)
+  include_tasks: "{{ ansible_os_family }}.yml"
+
+# --- VNC Konfiguration ---
+
+- name: Erstelle .vnc Verzeichnis
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.vnc"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0700'
+
+- name: Setze VNC Passwort (dhbw2025)
+  ansible.builtin.shell: |
+    echo "dhbw2025" | vncpasswd -f > /home/{{ ansible_user }}/.vnc/passwd
+  args:
+    creates: "/home/{{ ansible_user }}/.vnc/passwd"
+  become_user: "{{ ansible_user }}"
+
+- name: Setze Berechtigung für Passwort-Datei
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.vnc/passwd"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0600'
+
+- name: Erstelle xstartup Skript (Dynamisch je nach Desktop)
+  ansible.builtin.copy:
+    dest: "/home/{{ ansible_user }}/.vnc/xstartup"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+    content: |
+      #!/bin/sh
+      unset SESSION_MANAGER
+      unset DBUS_SESSION_BUS_ADDRESS
+      
+      [ -r $HOME/.Xresources ] && xrdb $HOME/.Xresources
+      
+      # Startbefehl basierend auf der Auswahl
+      {% if hostvars['localhost']['desktop_env'] == 'xfce' %}
+      exec startxfce4
+      {% elif hostvars['localhost']['desktop_env'] == 'gnome' %}
+      export XDG_CURRENT_DESKTOP=GNOME
+      exec gnome-session
+      {% elif hostvars['localhost']['desktop_env'] == 'kde' %}
+      exec startplasma-x11
+      {% endif %}
+
+# --- Services Einrichten ---
+
+- name: Kopiere VNC Systemd Service
+  ansible.builtin.template:
+    src: vncserver.service.j2
+    dest: /etc/systemd/system/vncserver@.service
+  notify: Restart VNC
+
+- name: Kopiere noVNC Systemd Service
+  ansible.builtin.template:
+    src: novnc.service.j2
+    dest: /etc/systemd/system/novnc.service
+  notify: Restart noVNC
+
+- name: Starte VNC Server (Display :1)
+  ansible.builtin.service:
+    name: "vncserver@1.service"
+    state: started
+    enabled: yes
+    daemon_reload: yes
+
+- name: Starte noVNC Web Proxy
+  ansible.builtin.service:
+    name: novnc
+    state: started
+    enabled: yes

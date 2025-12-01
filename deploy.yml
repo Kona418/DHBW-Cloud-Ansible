@@ -1,0 +1,189 @@
+---
+# -----------------------------------------------------------------------
+# PLAY 1: Menü & Provisioning (Lokal auf deinem PC)
+# -----------------------------------------------------------------------
+- name: Setup & Provisioning
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_prompt:
+    # --- BASIS DATEN ---
+    - name: vm_count
+      prompt: "Anzahl der VMs?"
+      default: 1
+      private: no
+
+    - name: flavor_choice
+      prompt: "Leistungsklasse? (1) Small, (2) Medium, (3) Large"
+      default: "1"
+      private: no
+
+    - name: os_choice
+      prompt: "Betriebssystem? (1) Rocky Linux 9.4, (2) Ubuntu 24.04 LTS"
+      default: "2"
+      private: no
+
+    # --- MODULE ---
+    - name: install_docker
+      prompt: "Modul 01: Docker Engine installieren? (yes/no)"
+      default: "no"
+      private: no
+
+    - name: install_vscode
+      prompt: "Modul 02: VS Code Server installieren? (yes/no)"
+      default: "no"
+      private: no
+
+    # Dynamische Passwortabfrage erfolgt gleich in den pre_tasks
+
+    - name: desktop_id
+      prompt: "Modul 03: Desktop Umgebung? (0) Keine, (1) XFCE (leicht), (2) GNOME (Standard), (3) KDE (Fancy)"
+      default: "0"
+      private: no
+      
+    - name: install_database
+      prompt: "Modul 04: PostgreSQL Datenbank installieren? (yes/no)"
+      default: "no"
+      private: no
+
+    - name: install_gitea
+      prompt: "Modul 05: Gitea (Git Server) installieren? (yes/no)"
+      default: "no"
+      private: no
+
+    - name: install_keycloak
+      prompt: "Modul 06: Keycloak (IAM) installieren? (yes/no)"
+      default: "no"
+      private: no
+
+    - name: install_k3s
+      prompt: "Modul 07: K3s (Kubernetes) installieren? (yes/no)"
+      default: "no"
+      private: no
+
+  pre_tasks:
+    # 1. Dynamische Abfrage des Passworts (nur wenn VS Code ausgewählt wurde)
+    - name: Frage nach VS Code Passwort
+      ansible.builtin.pause:
+        prompt: " -> Welches Passwort soll VS Code haben? (Drücke Enter für 'dhbw-code')"
+        echo: yes 
+      register: vscode_pass_input
+      when: install_vscode | bool
+
+    # 2. Desktop ID in Namen auflösen
+    - name: Setze Desktop Variable
+      ansible.builtin.set_fact:
+        desktop_env: >-
+          {{ 'none'  if desktop_id == '0' else 
+             'xfce'  if desktop_id == '1' else 
+             'gnome' if desktop_id == '2' else 
+             'kde'   if desktop_id == '3' else 'none' }}
+
+    # 3. Speichere Entscheidungen & löse Abhängigkeiten auf
+    - name: Speichere Benutzereingaben als Facts
+      ansible.builtin.set_fact:
+        install_docker: "{{ install_docker }}"
+        install_vscode: "{{ install_vscode }}"
+        vscode_pass: "{{ vscode_pass_input.user_input | default('dhbw-code', true) if (vscode_pass_input.user_input is defined and vscode_pass_input.user_input | length > 0) else 'dhbw-code' }}"
+        desktop_env: "{{ desktop_env }}"
+        
+        # --- LOGIK: DATENBANK AUTOMATISCH AKTIVIEREN ---
+        # Überschreibt die User-Wahl, wenn eine App die DB braucht
+        install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool) else 'no' }}"
+        # -----------------------------------------------
+        
+        install_gitea: "{{ install_gitea }}"
+        install_keycloak: "{{ install_keycloak }}"
+        install_k3s: "{{ install_k3s }}"
+
+  roles:
+    - role: infrastructure
+      vars:
+        vm_flavor: >-
+          {{ flavor_small if flavor_choice == '1' else flavor_medium if flavor_choice == '2' else flavor_large }}
+        vm_image: >-
+          {{ 'Rocky 9.4' if os_choice == '1' else 'Ubuntu 24.04 2025-01' }}
+        vm_user: >-
+          {{ 'rocky' if os_choice == '1' else 'ubuntu' }}
+
+# -----------------------------------------------------------------------
+# PLAY 2: Konfiguration (Auf den neuen VMs)
+# -----------------------------------------------------------------------
+- name: Server Konfiguration
+  hosts: new_nodes
+  become: true
+  gather_facts: true 
+
+  roles:
+    - role: common
+
+    - role: docker
+      when: hostvars['localhost']['install_docker'] | bool or hostvars['localhost']['install_k3s'] | bool
+
+    - role: vscode
+      when: hostvars['localhost']['install_vscode'] | bool
+
+    - role: desktop
+      when: hostvars['localhost']['desktop_env'] != 'none'
+    
+    # Vereinfachte Bedingung dank pre_tasks Logik
+    - role: database
+      when: hostvars['localhost']['install_database'] | bool
+
+    - role: gitea
+      when: hostvars['localhost']['install_gitea'] | bool
+
+    - role: keycloak
+      when: hostvars['localhost']['install_keycloak'] | bool
+
+    - role: k3s
+      when: hostvars['localhost']['install_k3s'] | bool
+
+# -----------------------------------------------------------------------
+# PLAY 3: Abschlussbericht & Datei erstellen
+# -----------------------------------------------------------------------
+- name: Zusammenfassung
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Ergebnis anzeigen
+      debug:
+        msg: 
+          - "--------------------------------------------------"
+          - "VM: {{ hostvars[item]['openstack_name'] }} ({{ item }})"
+          - "--------------------------------------------------"
+      loop: "{{ groups['new_nodes'] | default([]) }}"
+
+    - name: Liste in 'created_vms.txt' speichern
+      copy:
+        dest: "created_vms.txt"
+        content: |
+          --------------------------------------------------
+          Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
+          --------------------------------------------------
+          {% for host in groups['new_nodes'] | default([]) %}
+          Name: {{ hostvars[host]['openstack_name'] }}
+          IP:   {{ host }}
+          User: {{ hostvars[host]['ansible_user'] }}
+          SSH:  ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}
+          
+          {% if hostvars['localhost']['install_vscode'] | bool %}
+          VS Code: http://{{ host }}:8080 (Pass: {{ hostvars['localhost']['vscode_pass'] }})
+          {% endif %}
+          
+          {% if hostvars['localhost']['desktop_env'] != 'none' %}
+          Desktop: http://{{ host }}:6080/vnc.html (Pass: dhbw2025)
+          {% endif %}
+          
+          {% if hostvars['localhost']['install_gitea'] | bool %}
+          Gitea:   http://{{ host }}:3000
+          {% endif %}
+
+          {% if hostvars['localhost']['install_keycloak'] | bool %}
+          Keycloak: http://{{ host }}:8081 (User: admin / Pass: admin)
+          {% endif %}
+          --------------------------------------------------
+          {% endfor %}
+      when: groups['new_nodes'] is defined

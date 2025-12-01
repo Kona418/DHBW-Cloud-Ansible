@@ -1,0 +1,12 @@
+---
+- name: Restart VNC
+  ansible.builtin.service:
+    name: "vncserver@1.service"
+    state: restarted
+    daemon_reload: yes
+
+- name: Restart noVNC
+  ansible.builtin.service:
+    name: novnc
+    state: restarted
+    daemon_reload: yes
