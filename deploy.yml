@@ -24,6 +24,12 @@
       default: "2"
       private: no
 
+    # --- JAVA VERSION (Jetzt mit Option 4) ---
+    - name: java_version_choice
+      prompt: "Java Version? (1) Java 11, (2) Java 17 (LTS), (3) Java 21 (LTS)"
+      default: "3"
+      private: no
+
     # --- MODULE ---
     - name: install_docker
       prompt: "Modul 01: Docker Engine installieren? (yes/no)"
@@ -34,8 +40,6 @@
       prompt: "Modul 02: VS Code Server installieren? (yes/no)"
       default: "no"
       private: no
-
-    # Dynamische Passwortabfrage erfolgt gleich in den pre_tasks
 
     - name: desktop_id
       prompt: "Modul 03: Desktop Umgebung? (0) Keine, (1) XFCE (leicht), (2) GNOME (Standard), (3) KDE (Fancy)"
@@ -63,7 +67,7 @@
       private: no
 
   pre_tasks:
-    # 1. Dynamische Abfrage des Passworts (nur wenn VS Code ausgewählt wurde)
+    # 1. VS Code Passwort
     - name: Frage nach VS Code Passwort
       ansible.builtin.pause:
         prompt: " -> Welches Passwort soll VS Code haben? (Drücke Enter für 'dhbw-code')"
@@ -71,7 +75,21 @@
       register: vscode_pass_input
       when: install_vscode | bool
 
-    # 2. Desktop ID in Namen auflösen
+    # 2. Java Version Logik
+    - name: Setze Java Version
+      ansible.builtin.set_fact:
+        java_version: >-
+          {{ '11' if java_version_choice == '1' else 
+             '17' if java_version_choice == '2' else 
+             '21' }}
+
+    # 3. Keycloak Compatibility Check (Keycloak braucht min Java 17)
+    - name: Erzwinge Java 17+ falls Keycloak gewählt wurde (und User Java 11 wollte)
+      ansible.builtin.set_fact:
+        java_version: "17"
+      when: install_keycloak | bool and java_version == '11'
+
+    # 4. Desktop Mapping
     - name: Setze Desktop Variable
       ansible.builtin.set_fact:
         desktop_env: >-
@@ -80,7 +98,7 @@
              'gnome' if desktop_id == '2' else 
              'kde'   if desktop_id == '3' else 'none' }}
 
-    # 3. Speichere Entscheidungen & löse Abhängigkeiten auf
+    # 5. Facts speichern
     - name: Speichere Benutzereingaben als Facts
       ansible.builtin.set_fact:
         install_docker: "{{ install_docker }}"
@@ -88,10 +106,9 @@
         vscode_pass: "{{ vscode_pass_input.user_input | default('dhbw-code', true) if (vscode_pass_input.user_input is defined and vscode_pass_input.user_input | length > 0) else 'dhbw-code' }}"
         desktop_env: "{{ desktop_env }}"
         
-        # --- LOGIK: DATENBANK AUTOMATISCH AKTIVIEREN ---
-        # Überschreibt die User-Wahl, wenn eine App die DB braucht
+        java_version: "{{ java_version }}"
+        
         install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool) else 'no' }}"
-        # -----------------------------------------------
         
         install_gitea: "{{ install_gitea }}"
         install_keycloak: "{{ install_keycloak }}"
@@ -117,6 +134,8 @@
 
   roles:
     - role: common
+      vars:
+        java_version: "{{ hostvars['localhost']['java_version'] }}"
 
     - role: docker
       when: hostvars['localhost']['install_docker'] | bool or hostvars['localhost']['install_k3s'] | bool
@@ -127,7 +146,6 @@
     - role: desktop
       when: hostvars['localhost']['desktop_env'] != 'none'
     
-    # Vereinfachte Bedingung dank pre_tasks Logik
     - role: database
       when: hostvars['localhost']['install_database'] | bool
 
@@ -168,6 +186,7 @@
           IP:   {{ host }}
           User: {{ hostvars[host]['ansible_user'] }}
           SSH:  ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}
+          Java: {{ hostvars['localhost']['java_version'] }}
           
           {% if hostvars['localhost']['install_vscode'] | bool %}
           VS Code: http://{{ host }}:8080 (Pass: {{ hostvars['localhost']['vscode_pass'] }})

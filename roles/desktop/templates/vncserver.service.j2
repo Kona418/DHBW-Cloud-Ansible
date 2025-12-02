@@ -3,14 +3,22 @@ Description=Start TigerVNC server at startup
 After=syslog.target network.target
 
 [Service]
-Type=forking
+Type=simple
 User={{ ansible_user }}
 Group={{ ansible_user }}
 WorkingDirectory=/home/{{ ansible_user }}
 
-PIDFile=/home/{{ ansible_user }}/.vnc/%H:%i.pid
+# WICHTIG: Erlaubt Snaps (Firefox, IntelliJ) im VNC
+PAMName=login
+
+# Cleanup beim Start
 ExecStartPre=-/usr/bin/vncserver -kill :%i > /dev/null 2>&1
-ExecStart=/usr/bin/vncserver -depth 24 -geometry 1280x800 :%i
+ExecStartPre=-/usr/bin/rm -f /tmp/.X11-unix/X%i /tmp/.X%i-lock
+
+# Start im Vordergrund, Full HD (1920x1080)
+ExecStart=/usr/bin/vncserver -fg -depth 24 -geometry 1920x1080 :%i
+
+# Cleanup beim Stop
 ExecStop=/usr/bin/vncserver -kill :%i
 
 [Install]

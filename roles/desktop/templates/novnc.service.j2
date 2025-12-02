@@ -5,7 +5,6 @@ After=network.target
 [Service]
 Type=simple
 User=root
-# Pfad: /usr/share/novnc (Standard), Port 6080 -> VNC Port 5901
 ExecStart=/bin/bash -c "websockify --web /usr/share/novnc 6080 localhost:5901"
 Restart=always
 

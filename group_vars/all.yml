@@ -1,6 +1,6 @@
 ---
 # Environment Konfiguration
-# Generiert am Mon Dec  1 07:05:27 PM CET 2025
+# Generiert am Tue Dec  2 09:36:21 AM CET 2025
 
 cloud_profile: "rv_dski_stud1_data_eng_25_26"
 network_name: "DHBW"
@@ -9,6 +9,6 @@ security_group: "default"
 vm_name_prefix: "dhbw-lab"
 
 # Definierte Flavors
-flavor_small: "gp1.small"
-flavor_medium: "gp1.medium"
-flavor_large: "gp1.large"
+flavor_small: "cb1.medium"
+flavor_medium: "cb1.large"
+flavor_large: "m1.extra_large"

@@ -2,8 +2,76 @@
 - name: Installiere Pakete (OS-spezifisch)
   include_tasks: "{{ ansible_os_family }}.yml"
 
-# --- VNC Konfiguration ---
+# --- FIX 1: Polkit Regel gegen "Color Managed Device" Popup ---
+- name: Erstelle Polkit Regel für Colord (Kein Passwort Popup)
+  ansible.builtin.copy:
+    dest: /etc/polkit-1/rules.d/02-allow-colord.rules
+    content: |
+      polkit.addRule(function(action, subject) {
+        if ((action.id == "org.freedesktop.color-manager.create-device" ||
+             action.id == "org.freedesktop.color-manager.create-profile" ||
+             action.id == "org.freedesktop.color-manager.modify-device" ||
+             action.id == "org.freedesktop.color-manager.modify-profile") &&
+            subject.isInGroup("{{ ansible_user }}")) {
+            return polkit.Result.YES;
+        }
+      });
+    mode: '0644'
+  become: true
 
+# --- FIX 2: VS Code Keyring Popup verhindern ---
+# Zwingt VS Code, den "Basic" Password Store zu nutzen.
+- name: Deaktiviere Keyring für VS Code
+  ansible.builtin.replace:
+    path: /usr/share/applications/code.desktop
+    regexp: '^Exec=/usr/share/code/code'
+    replace: 'Exec=/usr/share/code/code --password-store="basic"'
+  ignore_errors: true
+  become: true
+
+# --- VS Code Extensions ---
+- name: Installiere VS Code Extensions
+  ansible.builtin.command:
+    cmd: "code --install-extension {{ item }} --force"
+  loop:
+    - vscjava.vscode-java-pack
+    - ms-python.python
+    - ms-azuretools.vscode-docker
+    - redhat.vscode-yaml
+    - eamodio.gitlens
+  become: true
+  become_user: "{{ ansible_user }}"
+  register: ext_result
+  changed_when: "'successfully installed' in ext_result.stdout"
+  failed_when: false
+
+# --- Menu Integration (Snap Fix) ---
+- name: Integriere Snap Apps ins Menü
+  ansible.builtin.shell: |
+    mkdir -p /home/{{ ansible_user }}/.local/share/applications
+    cp /var/lib/snapd/desktop/applications/*.desktop /home/{{ ansible_user }}/.local/share/applications/ 2>/dev/null || true
+    chown -R {{ ansible_user }}:{{ ansible_user }} /home/{{ ansible_user }}/.local/share/applications
+    update-desktop-database /home/{{ ansible_user }}/.local/share/applications
+  become: true
+  ignore_errors: true
+
+# --- Wallpaper Setup ---
+- name: Kopiere lokales Wallpaper
+  ansible.builtin.copy:
+    src: wallpaper.jpg
+    dest: "/usr/share/backgrounds/dhbw-wallpaper.jpg"
+    mode: '0644'
+  ignore_errors: true
+  register: local_wallpaper_copy
+
+- name: Lade Fallback Wallpaper herunter
+  ansible.builtin.get_url:
+    url: https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=1920&auto=format&fit=crop
+    dest: "/usr/share/backgrounds/dhbw-wallpaper.jpg"
+    mode: '0644'
+  when: local_wallpaper_copy is failed
+
+# --- VNC Konfiguration ---
 - name: Erstelle .vnc Verzeichnis
   ansible.builtin.file:
     path: "/home/{{ ansible_user }}/.vnc"
@@ -26,7 +94,8 @@
     group: "{{ ansible_user }}"
     mode: '0600'
 
-- name: Erstelle xstartup Skript (Dynamisch je nach Desktop)
+# --- xstartup (Mit verbessertem Wallpaper Loop) ---
+- name: Erstelle xstartup Skript
   ansible.builtin.copy:
     dest: "/home/{{ ansible_user }}/.vnc/xstartup"
     owner: "{{ ansible_user }}"
@@ -34,22 +103,31 @@
     mode: '0755'
     content: |
       #!/bin/sh
-      unset SESSION_MANAGER
-      unset DBUS_SESSION_BUS_ADDRESS
       
       [ -r $HOME/.Xresources ] && xrdb $HOME/.Xresources
       
-      # Startbefehl basierend auf der Auswahl
       {% if hostvars['localhost']['desktop_env'] == 'xfce' %}
-      exec startxfce4
+      
+      # FIX: Wallpaper Loop (setzt den Hintergrund solange, bis der Desktop bereit ist)
+      (
+        for i in {1..20}; do
+          sleep 2
+          xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -n -t string -s /usr/share/backgrounds/dhbw-wallpaper.jpg && break
+        done
+      ) &
+      
+      exec dbus-launch --exit-with-session startxfce4
+      
       {% elif hostvars['localhost']['desktop_env'] == 'gnome' %}
       export XDG_CURRENT_DESKTOP=GNOME
-      exec gnome-session
+      gsettings set org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/dhbw-wallpaper.jpg' &
+      exec dbus-launch --exit-with-session gnome-session
+      
       {% elif hostvars['localhost']['desktop_env'] == 'kde' %}
       exec startplasma-x11
       {% endif %}
 
-# --- Services Einrichten ---
+# --- Services & Cleanup ---
 
 - name: Kopiere VNC Systemd Service
   ansible.builtin.template:
@@ -63,10 +141,18 @@
     dest: /etc/systemd/system/novnc.service
   notify: Restart noVNC
 
+- name: Bereinige alte VNC Locks (Wichtig für Type=simple)
+  ansible.builtin.shell: |
+    rm -f /tmp/.X1-lock
+    rm -f /tmp/.X11-unix/X1
+    rm -f /home/{{ ansible_user }}/.vnc/*.pid
+  ignore_errors: true
+  changed_when: false
+
 - name: Starte VNC Server (Display :1)
   ansible.builtin.service:
     name: "vncserver@1.service"
-    state: started
+    state: restarted
     enabled: yes
     daemon_reload: yes
 

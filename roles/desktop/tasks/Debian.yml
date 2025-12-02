@@ -1,27 +1,60 @@
 ---
 - name: Update Cache
   ansible.builtin.apt:
-    update_cache: yes
+    update_cache: true
+    cache_valid_time: 3600
 
-# --- Basis Tools für VNC ---
-- name: Installiere VNC Server und noVNC
+# --- 1. Firefox Native Installation (WICHTIG für VNC Stabilität) ---
+- name: Entferne Firefox Snap
+  community.general.snap:
+    name: firefox
+    state: absent
+  ignore_errors: true
+
+- name: Füge Mozilla Team PPA hinzu
+  ansible.builtin.apt_repository:
+    repo: ppa:mozillateam/ppa
+    state: present
+
+- name: Priorisiere Mozilla PPA (Pinning)
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/mozilla-firefox
+    content: |
+      Package: *
+      Pin: release o=LP-PPA-mozillateam
+      Pin-Priority: 1001
+    mode: '0644'
+
+- name: Installiere Firefox (Native .deb)
+  ansible.builtin.apt:
+    name: firefox
+    state: present
+
+# --- 2. Basis Pakete (VNC, Office, Tools) ---
+- name: Installiere Desktop-Basis
   ansible.builtin.apt:
     name:
       - tigervnc-standalone-server
       - novnc
       - python3-websockify
       - python3-numpy
-      - dbus-x11  # Wichtig für GNOME/XFCE Kommunikation
+      - dbus-x11
+      - libreoffice
+      - evince
+      - libfuse2
+      - gpg
+      - wget
+      - apt-transport-https
     state: present
 
-# --- Desktop Auswahl ---
+# --- 3. Desktop Environments ---
 - name: Installiere XFCE
   ansible.builtin.apt:
     name: [xfce4, xfce4-goodies]
     state: present
   when: hostvars['localhost']['desktop_env'] == 'xfce'
 
-- name: Installiere GNOME (Minimal)
+- name: Installiere GNOME
   ansible.builtin.apt:
     name: [ubuntu-gnome-desktop]
     state: present
@@ -33,10 +66,41 @@
     state: present
   when: hostvars['localhost']['desktop_env'] == 'kde'
 
-# --- Fix für Ubuntu Paketstruktur ---
-- name: Fix noVNC Pfade (Symlink)
-  ansible.builtin.file:
-    src: /usr/share/novnc/utils/launch.sh
-    dest: /usr/bin/novnc_server
-    state: link
-  ignore_errors: true
+# --- 4. VS Code (Offizieller Microsoft Weg) ---
+
+# Schritt A: Key herunterladen und installieren (wie im Guide)
+- name: Installiere Microsoft GPG Key (Offizieller Weg)
+  ansible.builtin.shell: |
+    # Führt die drei offiziellen Schritte aus und überschreibt, falls nötig
+    wget -qO- https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > microsoft.gpg
+    install -D -o root -g root -m 644 microsoft.gpg /usr/share/keyrings/microsoft.gpg
+    rm -f microsoft.gpg
+  args:
+    creates: /usr/share/keyrings/microsoft.gpg
+
+# Schritt B: Repo Datei erstellen (Deb822 Format wie im Guide)
+- name: Erstelle VS Code Source Datei
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/vscode.sources
+    content: |
+      Types: deb
+      URIs: https://packages.microsoft.com/repos/code
+      Suites: stable
+      Components: main
+      Architectures: amd64,arm64,armhf
+      Signed-By: /usr/share/keyrings/microsoft.gpg
+    mode: '0644'
+
+# Schritt C: Installieren
+- name: Installiere VS Code
+  ansible.builtin.apt:
+    name: code
+    state: present
+    update_cache: true
+
+# --- 5. IntelliJ IDEA ---
+- name: Installiere IntelliJ IDEA Community (Snap)
+  community.general.snap:
+    name: intellij-idea-community
+    classic: true
+    state: present

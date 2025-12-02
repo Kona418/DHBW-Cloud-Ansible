@@ -1,36 +1,10 @@
 ---
-- name: Lade Distro-spezifische Variablen
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+# 1. OS-spezifische Installation laden
+# (Hier werden Debian.yml oder RedHat.yml geladen, welche die Pakete installieren)
+- name: Führe OS-spezifische Aufgaben aus
+  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"
 
-# Cloud-Init abwarten ist sicherer als auf dpkg-Locks zu prüfen,
-# da Cloud-Init oft die Updates steuert.
-- name: Warte bis Cloud-Init fertig ist (Debian/Ubuntu)
-  ansible.builtin.wait_for:
-    path: /var/lib/cloud/instance/boot-finished
-    state: present
-    timeout: 300
-  when: ansible_os_family == 'Debian'
-
-# Cache Update separat mit Retries (fängt Netzwerk- oder Lock-Fehler ab)
-- name: Update Paket-Cache
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  register: apt_update_result
-  until: apt_update_result is success
-  retries: 10
-  delay: 10
-  when: ansible_os_family == 'Debian'
-
-- name: Installiere Basispakete (mit Retry Loop)
-  ansible.builtin.package:
-    name: "{{ system_packages }}"
-    state: present
-  register: package_install_result
-  until: package_install_result is success
-  retries: 10
-  delay: 15
-    
+# 2. Swap Konfiguration (Plattformunabhängig)
 - name: Prüfe, ob Swap existiert
   ansible.builtin.stat:
     path: /swapfile
@@ -53,6 +27,7 @@
     opts: sw
     state: present
 
+# 3. System Konfiguration
 - name: Zeitzone auf Berlin setzen
   community.general.timezone:
     name: Europe/Berlin
