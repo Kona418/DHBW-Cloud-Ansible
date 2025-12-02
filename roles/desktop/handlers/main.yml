@@ -1,10 +1,32 @@
 ---
-- name: Restart VNC
-  ansible.builtin.service:
-    name: "vncserver@1.service"
+# --- SCHRITT 1: D-Bus Verbindung reparieren (Läuft als ROOT) ---
+- name: Repair Systemd User Manager
+  listen: "Restart VNC"
+  ansible.builtin.shell: |
+    # Ermittle UID des Users
+    uid=$(id -u {{ ansible_user }})
+    # Starte den User-Manager neu (Fixt 'D-Bus connection terminated')
+    systemctl restart user@$uid.service
+    # Kurze Pause damit der Socket bereit ist
+    sleep 2
+  become: true
+  changed_when: true
+
+# --- SCHRITT 2: VNC Neustarten (Läuft als USER) ---
+- name: Restart VNC Service
+  listen: "Restart VNC"
+  ansible.builtin.systemd:
+    name: vncserver.service
     state: restarted
     daemon_reload: true
+    scope: user
+  become: true
+  become_user: "{{ ansible_user }}"
+  environment:
+    # Fallback auf 1000, falls Fact fehlt, aber meistens ist ansible_user_uid da
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_user_uid | default(1000) }}"
 
+# --- noVNC (Unabhängig) ---
 - name: Restart noVNC
   ansible.builtin.service:
     name: novnc

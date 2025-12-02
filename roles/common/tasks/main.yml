@@ -1,10 +1,23 @@
 ---
-# 1. OS-spezifische Installation laden
+# --- 1. USER & PASSWORT (NEU) ---
+# Setzt das Passwort, das in deploy.yml abgefragt wurde.
+# Wichtig, damit du den Lockscreen entsperren und sudo nutzen kannst.
+- name: Setze Passwort für User {{ ansible_user }}
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    password: "{{ hostvars['localhost']['system_password'] | password_hash('sha512') }}"
+    # Fügt den User zur korrekten Admin-Gruppe hinzu (sudo für Debian/Ubuntu, wheel für Rocky/RHEL)
+    groups: "{{ 'sudo' if ansible_os_family == 'Debian' else 'wheel' }}"
+    append: yes
+    shell: /bin/bash
+  become: true
+
+# --- 2. OS-spezifische Installation laden ---
 # (Hier werden Debian.yml oder RedHat.yml geladen, welche die Pakete installieren)
 - name: Führe OS-spezifische Aufgaben aus
   ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"
 
-# 2. Swap Konfiguration (Plattformunabhängig)
+# --- 3. Swap Konfiguration (Plattformunabhängig) ---
 - name: Prüfe, ob Swap existiert
   ansible.builtin.stat:
     path: /swapfile
@@ -27,7 +40,7 @@
     opts: sw
     state: present
 
-# 3. System Konfiguration
+# --- 4. System Konfiguration ---
 - name: Zeitzone auf Berlin setzen
   community.general.timezone:
     name: Europe/Berlin

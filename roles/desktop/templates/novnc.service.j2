@@ -4,8 +4,10 @@ After=network.target
 
 [Service]
 Type=simple
-User=root
-ExecStart=/bin/bash -c "websockify --web /usr/share/novnc 6080 localhost:5901"
+User=nobody
+Group=nogroup
+
+ExecStart=/usr/bin/websockify --web /usr/share/novnc 6080 localhost:5901
 Restart=always
 
 [Install]

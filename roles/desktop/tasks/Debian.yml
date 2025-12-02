@@ -1,10 +1,65 @@
 ---
-- name: Update Cache
+# --- 0. REPOSITORIES & UPDATES ---
+- name: Stelle sicher, dass 'software-properties-common' installiert ist
+  ansible.builtin.apt:
+    name: software-properties-common
+    state: present
+
+- name: Aktiviere Universe Repository (Robust via Command)
+  ansible.builtin.command:
+    cmd: add-apt-repository universe -y
+  changed_when: false
+
+- name: Update Cache & Full Upgrade (Verhindert Update-Popups)
   ansible.builtin.apt:
     update_cache: true
+    upgrade: dist
     cache_valid_time: 3600
 
-# --- 1. Firefox Native Installation (WICHTIG für VNC Stabilität) ---
+# --- 1. LOKALISIERUNG (DEUTSCH) ---
+- name: Installiere Deutsche Sprachpakete (System & GNOME)
+  ansible.builtin.apt:
+    name:
+      - language-pack-de
+      - language-pack-de-base
+      - language-pack-gnome-de
+    state: present
+
+- name: Generiere Locale de_DE.UTF-8
+  community.general.locale_gen:
+    name: de_DE.UTF-8
+    state: present
+
+- name: Setze Standard-Locale auf Deutsch
+  ansible.builtin.command: localectl set-locale LANG=de_DE.UTF-8
+  changed_when: false
+
+# --- FIX: TASTATUR (DEBIAN/UBUNTU WEG) ---
+# localectl funktioniert hier nicht, wir müssen die Config direkt bearbeiten.
+
+- name: Konfiguriere Tastaturlayout in /etc/default/keyboard
+  ansible.builtin.lineinfile:
+    path: /etc/default/keyboard
+    regexp: '^XKBLAYOUT='
+    line: 'XKBLAYOUT="de"'
+  become: true
+
+- name: Wende Tastaturlayout an (Console Setup)
+  ansible.builtin.command: setupcon
+  become: true
+  changed_when: false
+
+# --- 2. CLEANUP (Popups entfernen) ---
+- name: Entferne nervige GNOME Erst-Einrichtungs-Tools
+  ansible.builtin.apt:
+    name:
+      - gnome-initial-setup     # Entfernt den "Welcome"-Screen
+      - update-notifier         # Entfernt das "Updates verfügbar"-Popup
+      - update-manager-core
+    state: absent
+    purge: true
+
+# --- 3. FIREFOX (NATIVE) ---
 - name: Entferne Firefox Snap
   community.general.snap:
     name: firefox
@@ -16,7 +71,7 @@
     repo: ppa:mozillateam/ppa
     state: present
 
-- name: Priorisiere Mozilla PPA (Pinning)
+- name: Priorisiere Mozilla PPA
   ansible.builtin.copy:
     dest: /etc/apt/preferences.d/mozilla-firefox
     content: |
@@ -25,12 +80,12 @@
       Pin-Priority: 1001
     mode: '0644'
 
-- name: Installiere Firefox (Native .deb)
+- name: Installiere Firefox (.deb)
   ansible.builtin.apt:
     name: firefox
     state: present
 
-# --- 2. Basis Pakete (VNC, Office, Tools) ---
+# --- 4. BASIS & DESKTOP ---
 - name: Installiere Desktop-Basis
   ansible.builtin.apt:
     name:
@@ -47,7 +102,6 @@
       - apt-transport-https
     state: present
 
-# --- 3. Desktop Environments ---
 - name: Installiere XFCE
   ansible.builtin.apt:
     name: [xfce4, xfce4-goodies]
@@ -66,20 +120,14 @@
     state: present
   when: hostvars['localhost']['desktop_env'] == 'kde'
 
-# --- 4. VS Code (Offizieller Microsoft Weg) ---
+# --- 5. VS CODE ---
+- name: Download Microsoft GPG Key
+  ansible.builtin.get_url:
+    url: https://packages.microsoft.com/keys/microsoft.asc
+    dest: /usr/share/keyrings/microsoft.asc
+    mode: '0644'
 
-# Schritt A: Key herunterladen und installieren (wie im Guide)
-- name: Installiere Microsoft GPG Key (Offizieller Weg)
-  ansible.builtin.shell: |
-    # Führt die drei offiziellen Schritte aus und überschreibt, falls nötig
-    wget -qO- https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > microsoft.gpg
-    install -D -o root -g root -m 644 microsoft.gpg /usr/share/keyrings/microsoft.gpg
-    rm -f microsoft.gpg
-  args:
-    creates: /usr/share/keyrings/microsoft.gpg
-
-# Schritt B: Repo Datei erstellen (Deb822 Format wie im Guide)
-- name: Erstelle VS Code Source Datei
+- name: Erstelle VS Code Repo
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/vscode.sources
     content: |
@@ -88,17 +136,16 @@
       Suites: stable
       Components: main
       Architectures: amd64,arm64,armhf
-      Signed-By: /usr/share/keyrings/microsoft.gpg
+      Signed-By: /usr/share/keyrings/microsoft.asc
     mode: '0644'
 
-# Schritt C: Installieren
 - name: Installiere VS Code
   ansible.builtin.apt:
     name: code
     state: present
     update_cache: true
 
-# --- 5. IntelliJ IDEA ---
+# --- 6. INTELLIJ ---
 - name: Installiere IntelliJ IDEA Community (Snap)
   community.general.snap:
     name: intellij-idea-community

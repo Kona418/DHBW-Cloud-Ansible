@@ -24,6 +24,12 @@
       default: "2"
       private: no
 
+    - name: system_password
+      prompt: "Passwort für den Linux-User (Login/Sudo)? (Drücke Enter für 'dhbw2025')"
+      default: "dhbw2025"
+      private: yes
+      confirm: yes
+
     # --- JAVA VERSION (Jetzt mit Option 4) ---
     - name: java_version_choice
       prompt: "Java Version? (1) Java 11, (2) Java 17 (LTS), (3) Java 21 (LTS)"
@@ -67,6 +73,18 @@
       private: no
 
   pre_tasks:
+# 1. Passlib Check (Bestehend)
+    - name: Stelle sicher, dass Passlib installiert ist
+      ansible.builtin.pip:
+        name: passlib
+        state: present
+      ignore_errors: true
+
+    # --- NEU: PASSWORT ALS FACT SPEICHERN ---
+    - name: Speichere System Passwort als Fact
+      ansible.builtin.set_fact:
+        system_password: "{{ system_password }}"
+      
     # 1. VS Code Passwort
     - name: Frage nach VS Code Passwort
       ansible.builtin.pause:

@@ -1,0 +1,28 @@
+[Unit]
+Description=TigerVNC User Session
+# network.target ist in User-Units oft nicht direkt greifbar, 
+# aber schadet nicht. Wichtiger ist, dass der User-Manager läuft.
+After=network.target
+
+[Service]
+Type=simple
+
+# --- CRASH RECOVERY (WICHTIG) ---
+# Versucht vor dem Start, eventuell hängende alte Sessions zu beenden
+ExecStartPre=-/usr/bin/vncserver -kill :1
+# Löscht verwaiste Lock-Dateien, die einen Neustart verhindern würden
+ExecStartPre=-/usr/bin/rm -f /tmp/.X11-unix/X1 /tmp/.X1-lock
+
+# Startet den Server im Vordergrund (-fg) für Systemd Monitoring
+ExecStart=/usr/bin/vncserver -fg -depth 24 -geometry 1920x1080 :1
+
+# Sauberer Stop
+ExecStop=/usr/bin/vncserver -kill :1
+
+# Restart bei Absturz (aber erst nach Cleanup durch ExecStartPre)
+Restart=always
+RestartSec=5
+TimeoutSec=10
+
+[Install]
+WantedBy=default.target
