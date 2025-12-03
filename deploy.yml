@@ -18,6 +18,11 @@
       prompt: "Leistungsklasse? (1) Small, (2) Medium, (3) Large"
       default: "1"
       private: no
+    
+    - name: volume_size_gb
+      prompt: "Festplattengröße in GB? (Empfohlen: 25+ für Desktops)"
+      default: "25"
+      private: no
 
     - name: os_choice
       prompt: "Betriebssystem? (1) Rocky Linux 9.4, (2) Ubuntu 24.04 LTS"
@@ -141,6 +146,7 @@
           {{ 'Rocky 9.4' if os_choice == '1' else 'Ubuntu 24.04 2025-01' }}
         vm_user: >-
           {{ 'rocky' if os_choice == '1' else 'ubuntu' }}
+        vm_volume_size: "{{ volume_size_gb }}"
 
 # -----------------------------------------------------------------------
 # PLAY 2: Konfiguration (Auf den neuen VMs)

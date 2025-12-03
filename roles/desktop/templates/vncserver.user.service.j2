@@ -14,7 +14,7 @@ ExecStartPre=-/usr/bin/vncserver -kill :1
 ExecStartPre=-/usr/bin/rm -f /tmp/.X11-unix/X1 /tmp/.X1-lock
 
 # Startet den Server im Vordergrund (-fg) für Systemd Monitoring
-ExecStart=/usr/bin/vncserver -fg -depth 24 -geometry 1920x1080 :1
+ExecStart=/usr/bin/vncserver -fg -depth 24 -geometry 1920x1080 -localhost no :1
 
 # Sauberer Stop
 ExecStop=/usr/bin/vncserver -kill :1

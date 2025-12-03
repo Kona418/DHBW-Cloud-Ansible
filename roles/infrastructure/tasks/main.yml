@@ -1,7 +1,7 @@
 ---
-- name: "Erstelle {{ vm_count }} Instanz(en) ({{ vm_image }})"
+- name: "Erstelle {{ vm_count }} Instanz(en) ({{ vm_image }}) mit {{ vm_volume_size }}GB Volume"
   openstack.cloud.server:
-    # Authentifizierung über Skript (Env Vars) oder Datei
+    # Authentifizierung
     cloud: "{{ (use_env_auth | default(false) | bool) | ternary(omit, cloud_profile) }}"
     state: present
     name: "{{ vm_name_prefix }}-{{ item }}"
@@ -10,12 +10,18 @@
     key_name: "{{ keypair_name }}"
     security_groups: "{{ security_group }}"
     
+    # --- STORAGE KONFIGURATION (NEU) ---
+    boot_from_volume: true
+    volume_size: "{{ vm_volume_size | int }}"
+    terminate_volume: true  # WICHTIG: Löscht die Festplatte, wenn VM gelöscht wird
+    # -----------------------------------
+
     # --- NETZWERK KONFIGURATION ---
     nics:
       - net-name: "{{ network_name }}"
-    auto_ip: no       # WICHTIG: Keine Floating IP anfordern!
-    wait: yes         # Warte bis VM Status "Active" ist
-    timeout: 300
+    auto_ip: no       
+    wait: yes         
+    timeout: 600      # Timeout erhöht, da Volume-Erstellung etwas dauern kann
     # ------------------------------
 
     userdata: |
@@ -29,8 +35,6 @@
 
 - name: Registriere VMs im Inventar (Interne IP)
   add_host:
-    # WICHTIG: Wir holen uns die IP direkt aus dem Netzwerk-Objekt, 
-    # da es keine public_v4 gibt.
     name: "{{ item.server.addresses[network_name][0].addr }}"
     groups: new_nodes
     ansible_user: "{{ vm_user }}"
@@ -40,12 +44,11 @@
 
 - name: Warte auf SSH (Interne IP)
   wait_for:
-    # Hier nutzen wir auch die interne IP
     host: "{{ item.server.addresses[network_name][0].addr }}"
     port: 22
     search_regex: OpenSSH
     timeout: 300
-    delay: 5
+    delay: 10 # Delay leicht erhöht, da Boot from Volume länger dauert
   loop: "{{ openstack_servers.results }}"
 
 - name: Debug Output

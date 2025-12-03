@@ -1,14 +1,14 @@
 ---
 # Environment Konfiguration
-# Generiert am Tue Dec  2 09:36:21 AM CET 2025
+# Generiert am Wed Dec  3 09:42:00 AM CET 2025
 
 cloud_profile: "rv_dski_stud1_data_eng_25_26"
 network_name: "DHBW"
 keypair_name: "Jannes_3"
 security_group: "default"
-vm_name_prefix: "dhbw-lab"
+vm_name_prefix: "VNC-Desktop"
 
 # Definierte Flavors
-flavor_small: "cb1.medium"
-flavor_medium: "cb1.large"
+flavor_small: "gp1.medium"
+flavor_medium: "gp1.large"
 flavor_large: "m1.extra_large"
