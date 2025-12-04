@@ -1,120 +1,118 @@
-================================================================================
-DHBW CLOUD ANSIBLE LAB
-================================================================================
+# DHBW Cloud Ansible Lab
 
-Ein automatisiertes Framework zur Bereitstellung von konfigurierbaren
-Entwicklungsumgebungen in der OpenStack-Cloud der Hochschule. Dieses
-semesterübergreifende Projekt ermöglicht es Studenten und Dozenten, komplexe
-Infrastrukturen (Git, Datenbanken, Desktops, IDEs) mit einem einzigen Befehl
-hochzuziehen.
+Ein automatisiertes Framework zur Bereitstellung von konfigurierbaren Entwicklungsumgebungen in der OpenStack-Cloud der Hochschule.  
+Dieses semesterübergreifende Projekt ermöglicht es Studierenden und Dozenten, komplexe Infrastrukturen (Git, Datenbanken, Desktops, Kubernetes-Cluster) mit einem einzigen Befehl bereitzustellen.
 
---- MOTIVATION ---
+---
 
-In Vorlesungen wie Data Engineering, Cloud-Computing, Fortgeschrittene
-Informatik oder Programmierung 1 & 2 verbringen Studenten oft viel Zeit mit
-der manuellen Installation und Konfiguration von Basis-Tools. Dieses Projekt
-löst das Problem durch Infrastructure as Code (IaC).
+## Motivation
 
-* Schnelligkeit: Eine komplette Umgebung steht in unter 5 Minuten.
-* Reproduzierbarkeit: Jeder Student hat exakt die gleiche Ausgangslage.
-* Flexibilität: Modularer Aufbau erlaubt das An- und Abwählen von Komponenten.
+In Vorlesungen wie *Data Engineering*, *Cloud-Computing*, *Fortgeschrittene Informatik* oder *Programmierung* verbringen Studierende oft viel Zeit mit der manuellen Installation und Konfiguration von Basis-Tools.  
+Dieses Projekt löst das Problem durch **Infrastructure as Code (IaC)**:
 
---- FEATURES & MODULE ---
+- **Schnelligkeit:** Eine komplette Umgebung steht in unter 10 Minuten.  
+- **Reproduzierbarkeit:** Jeder Student hat exakt die gleiche Ausgangslage.  
+- **Flexibilität:** Modularer Aufbau erlaubt das An- und Abwählen von Komponenten je nach Vorlesungsbedarf.
 
-Das Skript unterstützt Ubuntu 24.04 LTS und Rocky Linux 9.
+---
 
-1. Docker
-   - Installiert Docker Engine & Docker Compose Plugin.
-   - Fügt User zur Docker-Gruppe hinzu.
-   - Zugriff: CLI
+## Features & Module
 
-2. VS Code
-   - VS Code Server (code-server) für Entwicklung direkt im Browser.
-   - Zugriff: http://IP:8080
+Das Skript unterstützt **Ubuntu 24.04 LTS** und **Rocky Linux 9**.  
+Folgende Module können interaktiv ausgewählt werden:
 
-3. Desktop
-   - Grafische Oberfläche (XFCE, GNOME oder KDE) im Browser via noVNC.
-   - Zugriff: http://IP:6080/vnc.html
+| Modul | Beschreibung | Zugriff / Ports |
+|--------|---------------|-----------------|
+| **Docker** | Installiert Docker Engine & Docker Compose Plugin. Fügt den User zur docker-Gruppe hinzu. | CLI |
+| **VS Code** | VS Code Server für Entwicklung direkt im Browser. Inklusive Extensions für Python, Java & Docker. | `http://<IP>:8080` |
+| **Jupyter** | JupyterLab Data Science Umgebung (Python, Pandas, NumPy) als Container. | `http://<IP>:8888` |
+| **Desktop** | Grafische Oberfläche (XFCE, GNOME, KDE) via noVNC. Inkl. Firefox (Native), IntelliJ & VS Code Desktop. | `http://<IP>:6080/vnc.html` |
+| **Database** | PostgreSQL-Datenbankserver. Wird automatisch installiert, wenn Gitea oder Keycloak gewählt werden. | Port `5432` |
+| **Gitea** | Selbstgehosteter Git-Service (GitHub-Alternative). Zero-Touch Config. | `http://<IP>:3000` |
+| **Keycloak** | Identity & Access Management (IAM). Vorkonfiguriert für Dev-Mode. | `http://<IP>:8081` |
+| **Kubernetes** | K3s Cluster (Lightweight Kubernetes). Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443` |
 
-4. Database
-   - PostgreSQL Datenbankserver.
-   - Wird automatisch installiert, wenn Gitea oder Keycloak gewählt werden.
-   - Zugriff: Port 5432
+---
 
-5. Gitea
-   - Selbstgehosteter Git-Service (GitHub-Alternative).
-   - Zero-Touch Config (kein Setup-Screen).
-   - Zugriff: http://IP:3000
+## Voraussetzungen
 
-6. Keycloak
-   - Identity & Access Management (IAM).
-   - Vorkonfiguriert für HTTP Zugriff.
-   - Zugriff: http://IP:8081
+- **OpenStack Account:** Zugang zur Hochschul-Cloud erforderlich.  
+- **OpenRC Datei:** Lade deine Projekt-Konfigurationsdatei (`*-openrc.sh`) aus dem OpenStack Dashboard herunter  
+  *(oben rechts → User → OpenStack RC File)*.
+- **Lokale Tools:**
+  - Linux/WSL oder macOS Umgebung  
+  - Python 3 installiert  
+  - Ansible inklusive OpenStack SDK:  
+    `pip install ansible openstacksdk`
 
---- VORAUSSETZUNGEN ---
+---
 
-1. OpenStack Account: Zugang zur Hochschul-Cloud.
-2. OpenRC Datei: Projekt-Konfigurationsdatei (*-openrc.sh) aus dem
-   OpenStack Dashboard herunterladen (Oben rechts auf User -> OpenStack RC File).
-3. Lokale Tools:
-   - Linux/WSL oder macOS Umgebung.
-   - Python 3 installiert.
-   - Ansible installiert.
+## Installation & Nutzung
 
---- INSTALLATION & NUTZUNG ---
+### 1. Umgebung vorbereiten
+Führe beim ersten Mal das Setup-Skript aus. Es fragt dich nach deinen Standardwerten (Keypair-Name, Flavors, Netzwerke) und speichert sie lokal.
 
-1. Umgebung vorbereiten
-   Führe beim ersten Mal das Setup-Skript aus. Es fragt dich nach deinen
-   Standard-Werten (Keypair-Name, Flavors, Netzwerke) und speichert diese.
+`./setup_env.sh`
 
-   Befehl:
-   ./setup_env.sh
+### 2. Deployment starten
+Starte die VM-Erstellung über das Startskript mit deiner OpenRC-Datei.  
+Du wirst interaktiv gefragt, welche Module installiert werden sollen.
 
-2. Deployment starten
-   Um VMs zu erstellen, nutze das Start-Skript zusammen mit deiner
-   OpenRC-Datei. Du wirst interaktiv gefragt, welche Module du installieren
-   möchtest.
+**Syntax:**
+`./start.sh <deine-openrc-datei.sh>`
 
-   Befehl:
-   ./start.sh <deine-openrc-datei.sh>
+**Beispiel:**
+`./start.sh rv_dski_data_eng_sj_25_26_1-openrc.sh`
 
-   Beispiel:
-   ./start.sh rv_dski_data_eng_sj_25_26_1-openrc.sh
+### 3. Zugriff & Infos
+Nach erfolgreichem Durchlauf erstellt das Skript zwei Dateien im Projektordner:
 
-3. Zugriff
-   Nach erfolgreichem Durchlauf erstellt das Skript eine Datei
-   'created_vms.txt' mit allen Zugangsdaten und Links.
+- `created_vms_info.txt` – Enthält alle Details, URLs, Passwörter und Wiki-Hinweise  
+- `created_vms_ips.txt` – Enthält nur IP-Adressen (für Skripte oder Copy-Paste)
 
-   Beispielinhalt der created_vms.txt:
-   --------------------------------------------------
-   VM Name: dhbw-lab-1
-   IP:      141.72.176.xx
-   SSH:     ssh ubuntu@141.72.176.xx
-   VS Code: http://141.72.176.xx:8080
-   Gitea:   http://141.72.176.xx:3000
-   --------------------------------------------------
+---
 
---- KONFIGURATION (ADVANCED) ---
+## Konfiguration (Advanced)
 
-Passwörter:
-* VS Code: Wird während des Skripts abgefragt (Default: dhbw-code).
-* VNC Desktop: Standardmäßig 'dhbw2025'.
-* Keycloak Admin: User 'admin', Passwort 'admin'.
+### Passwörter & User
+| Komponente | Benutzername | Standardpasswort | Hinweise |
+|-------------|---------------|------------------|-----------|
+| Linux (Ubuntu/Rocky) | `ubuntu` / `rocky` | Wird interaktiv gesetzt | Gilt für sudo & Lockscreen |
+| VS Code / Jupyter | — | `dhbw-code` (Default) | Kann interaktiv geändert werden |
+| VNC Desktop | — | `dhbw2025` | Standardwert |
+| Keycloak Admin | `admin` | `admin` | Dev-Modus aktiviert |
 
-Firewall (WICHTIG):
-Die Security Groups werden NICHT automatisch angepasst. Bitte stelle sicher,
-dass im OpenStack Dashboard (unter Network -> Security Groups -> default)
-folgende Eingehende Regeln (Ingress / TCP) existieren:
+### Branding (Wallpaper)
+Lege ein Bild mit dem Namen `wallpaper.jpg` im Hauptordner ab.  
+Fehlt die Datei, wird ein Standardbild automatisch heruntergeladen.
 
-* Port 22   (SSH)
-* Port 3000 (Gitea)
-* Port 8080 (VS Code)
-* Port 8081 (Keycloak)
-* Port 6080 (Desktop / VNC)
+---
 
---- ROADMAP / GEPLANTE FEATURES ---
+## Firewall (Wichtig!)
 
-[ ] Modul 07: K3s (Kubernetes) - Leichtgewichtiger K8s Cluster.
+Das Skript öffnet **keine Ports automatisch** in der OpenStack-Cloudfirewall.  
+Bitte stelle im Dashboard sicher, dass unter  
+**Network → Security Groups → default → Ingress / TCP** folgende Regeln existieren:
 
---------------------------------------------------------------------------------
-Erstellt vom DHBW Cloud RV Team.
+| Port | Zweck |
+|------|-------|
+| 22 | SSH |
+| 80 / 443 | HTTP / HTTPS |
+| 3000 | Gitea |
+| 8080 | VS Code Server |
+| 8081 | Keycloak |
+| 8888 | JupyterLab |
+| 6080 | Desktop / VNC |
+| 6443 | Kubernetes API |
+
+---
+
+## Roadmap / Ideen
+
+- [ ] Eclipse Che Integration auf dem K3s Cluster  
+- [ ] Monitoring Stack (Prometheus / Grafana)  
+- [ ] Backup-Strategie für Volumes  
+
+---
+
+**Erstellt vom DHBW Cloud RV Team**

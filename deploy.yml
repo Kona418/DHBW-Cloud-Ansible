@@ -7,7 +7,6 @@
   connection: local
   gather_facts: false
 
-  # Lädt Standardwerte (z.B. vm_name_prefix) bevor die Fragen kommen
   vars_files:
     - group_vars/all.yml
 
@@ -68,6 +67,11 @@
       default: "0"
       private: no
 
+    - name: install_jupyter
+      prompt: "[Modul] JupyterLab (Data Science)? (yes/no)"
+      default: "no"
+      private: no
+
     - name: install_database
       prompt: "[Modul] Datenbank (PostgreSQL)? (yes/no)"
       default: "no"
@@ -101,6 +105,7 @@
           - install_docker | lower is match('^(yes|no)$')
           - install_vscode | lower is match('^(yes|no)$')
           - desktop_id | string is match('^[0-3]$')
+          - install_jupyter | lower is match('^(yes|no)$')
           - install_database | lower is match('^(yes|no)$')
           - install_gitea | lower is match('^(yes|no)$')
           - install_keycloak | lower is match('^(yes|no)$')
@@ -126,7 +131,15 @@
       register: vscode_pass_input
       when: install_vscode | bool
 
-    # 3. K3s Cluster Check
+    # 3. Jupyter Passwort
+    - name: Frage nach Jupyter Passwort
+      ansible.builtin.pause:
+        prompt: " -> [Config] Passwort fuer Jupyter Lab? (Enter fuer 'dhbw-code')"
+        echo: yes 
+      register: jupyter_pass_input
+      when: install_jupyter | bool
+
+    # 4. K3s Cluster Check
     - name: Pruefe Cluster Groesse fuer K3s
       block:
         - name: Warnung und Korrektur VM Anzahl
@@ -142,32 +155,32 @@
             vm_count: "{{ k3s_vm_override.user_input | default(3, true) | int }}"
       when: (install_k3s | bool) and (vm_count | int < 3)
 
-    # 4. Variablen Mapping & Logik
+    # 5. Variablen Mapping & Logik
     - name: Variablen verarbeiten und speichern
       ansible.builtin.set_fact:
-        # Java Mapping
         java_version: "{{ {'1': '11', '2': '17', '3': '21'}[java_version_choice | string] }}"
-        
-        # Desktop Mapping
         desktop_env: "{{ {'0': 'none', '1': 'xfce', '2': 'gnome', '3': 'kde'}[desktop_id | string] | default('none') }}"
-        
-        # Module & Auth
         vm_prefix: "{{ prompt_vm_prefix }}"
         install_docker: "{{ install_docker }}"
         install_vscode: "{{ install_vscode }}"
         vscode_pass: "{{ vscode_pass_input.user_input | default('dhbw-code', true) if (vscode_pass_input.user_input is defined and vscode_pass_input.user_input | length > 0) else 'dhbw-code' }}"
-        
-        # Datenbank Automatik
+        install_jupyter: "{{ install_jupyter }}"
+        jupyter_pass: "{{ jupyter_pass_input.user_input | default('dhbw-code', true) if (jupyter_pass_input.user_input is defined and jupyter_pass_input.user_input | length > 0) else 'dhbw-code' }}"
         install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool) else 'no' }}"
         install_gitea: "{{ install_gitea }}"
         install_keycloak: "{{ install_keycloak }}"
         install_k3s: "{{ install_k3s }}"
 
-    # 5. Java Compatibility Check
-    - name: Erzwinge Java 17+ falls Keycloak gewaehlt wurde
+    # 6. Abhängigkeiten erzwingen
+    - name: Erzwinge Java 17+ fuer Keycloak
       ansible.builtin.set_fact:
         java_version: "17"
       when: install_keycloak | bool and java_version == '11'
+
+    - name: Erzwinge Docker fuer Jupyter
+      ansible.builtin.set_fact:
+        install_docker: "yes"
+      when: install_jupyter | bool
 
   roles:
     - role: infrastructure
@@ -195,7 +208,10 @@
         java_version: "{{ hostvars['localhost']['java_version'] }}"
 
     - role: docker
-      when: hostvars['localhost']['install_docker'] | bool or hostvars['localhost']['install_k3s'] | bool
+      when: hostvars['localhost']['install_docker'] | bool or hostvars['localhost']['install_k3s'] | bool or hostvars['localhost']['install_jupyter'] | bool
+
+    - role: jupyter
+      when: hostvars['localhost']['install_jupyter'] | bool
 
     - role: vscode
       when: hostvars['localhost']['install_vscode'] | bool
@@ -240,7 +256,7 @@
           {% endfor %}
       when: groups['new_nodes'] is defined
 
-    # DATEI 2: Detailbericht (Stabilisiertes Layout)
+    # DATEI 2: Detailbericht (Formatierung gefixt)
     - name: Speichere Detail-Info (created_vms_info.txt)
       copy:
         dest: "created_vms_info.txt"
@@ -249,13 +265,20 @@
           DHBW CLOUD LAB - DEPLOYMENT INFO
           Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
           ================================================================================
-
           [VM UEBERSICHT]
-          {{ 'NAME'.ljust(30) }} | {{ 'IP ADRESSE'.ljust(15) }} | {{ 'USER'.ljust(10) }} | {{ 'ROLLE' }}
+          {% if hostvars['localhost']['install_k3s']|bool %}
+          {{ 'NAME'.ljust(30) }} | {{ 'IP ADRESSE'.ljust(15) }} | {{ 'USER'.ljust(10) }} | ROLLE (K3s)
           {{ '-' * 30 }} | {{ '-' * 15 }} | {{ '-' * 10 }} | {{ '-' * 12 }}
           {% for host in groups['new_nodes'] | default([]) %}
-          {{ hostvars[host]['openstack_name'].ljust(30) }} | {{ host.ljust(15) }} | {{ hostvars[host]['ansible_user'].ljust(10) }} | {{ 'Master' if loop.index == 1 and hostvars['localhost']['install_k3s']|bool else ('Worker' if hostvars['localhost']['install_k3s']|bool else '-') }}
+          {{ hostvars[host]['openstack_name'].ljust(30) }} | {{ host.ljust(15) }} | {{ hostvars[host]['ansible_user'].ljust(10) }} | {{ 'Master' if loop.index == 1 else 'Worker' }}
           {% endfor %}
+          {% else %}
+          {{ 'NAME'.ljust(30) }} | {{ 'IP ADRESSE'.ljust(15) }} | {{ 'USER'.ljust(10) }}
+          {{ '-' * 30 }} | {{ '-' * 15 }} | {{ '-' * 10 }}
+          {% for host in groups['new_nodes'] | default([]) %}
+          {{ hostvars[host]['openstack_name'].ljust(30) }} | {{ host.ljust(15) }} | {{ hostvars[host]['ansible_user'].ljust(10) }}
+          {% endfor %}
+          {% endif %}
 
           ================================================================================
           [SSH VERBINDUNG] (Copy & Paste)
@@ -265,83 +288,98 @@
           {% endfor %}
 
           ================================================================================
-          [ZUGANGSDATEN]
+          [DIENSTE & ZUGANG]
 
-          Linux User & Sudo Passwort: {{ hostvars['localhost']['system_password'] }}
-          {% if hostvars['localhost']['desktop_env'] != 'none' %}
-          Desktop (VNC) Passwort:     dhbw2025
-          {% endif %}
+          {{ 'SERVICE'.ljust(20) }} | {{ 'ADRESSE / URL'.ljust(40) }} | LOGIN / INFO
+          {{ '-' * 20 }} | {{ '-' * 40 }} | {{ '-' * 15 }}
           {% if hostvars['localhost']['install_vscode'] | bool %}
-          VS Code Passwort:           {{ hostvars['localhost']['vscode_pass'] }}
+          {{ 'VS Code'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8080').ljust(40) }} | Pass: {{ hostvars['localhost']['vscode_pass'] }}
+          {% endif %}
+          {% if hostvars['localhost']['install_jupyter'] | bool %}
+          {{ 'Jupyter Lab'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8888').ljust(40) }} | Token: {{ hostvars['localhost']['jupyter_pass'] }}
+          {% endif %}
+          {% if hostvars['localhost']['desktop_env'] != 'none' %}
+          {{ 'Desktop (noVNC)'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':6080/vnc.html').ljust(40) }} | Pass: dhbw2025
+          {% endif %}
+          {% if hostvars['localhost']['install_gitea'] | bool %}
+          {{ 'Gitea'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':3000').ljust(40) }} | Erster User = Admin
           {% endif %}
           {% if hostvars['localhost']['install_keycloak'] | bool %}
-          Keycloak Admin:             admin / admin
+          {{ 'Keycloak'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8081').ljust(40) }} | User: admin / admin
+          {% endif %}
+          {% if hostvars['localhost']['install_k3s'] | bool %}
+          {{ 'Kubernetes API'.ljust(20) }} | {{ ('https://' + groups['new_nodes'][0] + ':6443').ljust(40) }} | via Kubeconfig
           {% endif %}
 
           ================================================================================
-          [SERVICES & WIKI]
-          {% if hostvars['localhost']['install_database'] | bool %}
+          [WIKI & DOKUMENTATION]
 
-          [POSTGRESQL DATENBANK]
-            - Beschreibung: Relationales Datenbanksystem (Backend fuer Gitea/Keycloak).
-            - Port:         5432 (Standardmaessig nur localhost/intern).
-            - Wartung:      'sudo -u postgres psql' auf der VM ausfuehren.
+          1. ALLGEMEINE INFOS
+             * Linux User: {{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}
+             * Passwort:   {{ hostvars['localhost']['system_password'] }}
+               (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
+                um den Bildschirmschoner im Desktop zu entsperren).
+
+          {% if hostvars['localhost']['install_docker'] | bool %}
+          2. DOCKER
+             * Berechtigung: Der User ist bereits in der Gruppe 'docker'.
+             * Befehle:      Es ist KEIN 'sudo' vor docker Befehlen noetig.
+             * Testen:       docker run hello-world
+             * Prozessliste: docker ps
+             * Aufraeumen:   docker system prune -a
+          
           {% endif %}
           {% if hostvars['localhost']['install_vscode'] | bool %}
-
-          [VS CODE SERVER]
-            - Beschreibung: Web-basierte Entwicklungsumgebung (IDE).
-            - Zugriff:      http://<IP>:8080
-            - Terminal:     Oeffne das integrierte Terminal mit 'Strg + oe' (oder Backtick).
-            - Pfade:        Deine Dateien liegen unter /home/{{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}/
+          3. VS CODE SERVER
+             * Nutzung:      Programmieren direkt im Browser.
+             * Terminal:     Oeffnen mit 'Strg + oe' (oder Terminal -> New Terminal).
+             * Speicherort:  Dateien liegen in /home/{{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}/workspace
+             * Extensions:   Vorinstalliert sind Python, Java, Docker, GitLens.
+          
+          {% endif %}
+          {% if hostvars['localhost']['install_jupyter'] | bool %}
+          4. JUPYTER LAB
+             * Nutzung:      Interaktive Notebooks (.ipynb) erstellen.
+             * Umgebung:     Enthaelt Python, Pandas, NumPy, SciPy, Matplotlib.
+             * Persistenz:   Speichere Notebooks im Ordner 'work' (links im Menue),
+                             damit sie auf der VM unter ~/jupyter_data landen.
+          
           {% endif %}
           {% if hostvars['localhost']['desktop_env'] != 'none' %}
-
-          [DESKTOP (noVNC)]
-            - Beschreibung: Grafische Benutzeroberflaeche im Browser.
-            - Zugriff:      http://<IP>:6080/vnc.html
-            - Umgebung:     {{ hostvars['localhost']['desktop_env'] | upper }}
-            - Info:         Falls Lockscreen erscheint, Linux-Passwort nutzen. Firefox startet nativ.
+          5. REMOTE DESKTOP ({{ hostvars['localhost']['desktop_env'] | upper }})
+             * Zugriff:      Ueber den Browser (noVNC). Kein VNC-Client noetig.
+             * Zwischenablage: Oeffne das Menue am linken Rand fuer Copy & Paste.
+             * Browser:      Firefox ist vorinstalliert (Native Version, stabil).
+             * IDEs:         IntelliJ IDEA und VS Code sind im Startmenue.
+          
           {% endif %}
           {% if hostvars['localhost']['install_gitea'] | bool %}
-
-          [GITEA]
-            - Beschreibung: Selbstgehosteter Git-Service (aehnlich GitHub).
-            - Zugriff:      http://<IP>:3000
-            - Info:         Erster registrierter User wird automatisch Admin.
-            - Clone:        git clone http://<IP>:3000/username/repo.git
+          6. GITEA (Git Server)
+             * Admin:        Der erste Benutzer, der sich registriert, wird Admin.
+             * Datenbank:    Laeuft im Hintergrund (PostgreSQL).
+             * Repo URL:     http://<IP>:3000/<user>/<repo>.git
+             * Migration:    Du kannst Repos von GitHub importieren.
+          
           {% endif %}
           {% if hostvars['localhost']['install_keycloak'] | bool %}
-
-          [KEYCLOAK]
-            - Beschreibung: Identity & Access Management (SSO).
-            - Zugriff:      http://<IP>:8081
-            - Console:      http://<IP>:8081/admin
-            - Hinweis:      SSL-Zwang fuer den Master-Realm wurde deaktiviert (HTTP moeglich).
-          {% endif %}
-          {% if hostvars['localhost']['install_docker'] | bool %}
-
-          [DOCKER]
-            - Beschreibung: Container Plattform.
-            - Info:         User ist in 'docker' Gruppe (kein sudo noetig).
-            - Test:         docker ps
-            - Start:        docker run -d -p 80:80 nginx
+          7. KEYCLOAK (Identity Management)
+             * Admin Console: http://{{ groups['new_nodes'][0] }}:8081/admin
+             * Login:         admin / admin
+             * Hinweis:       Laeuft im Dev-Mode, SSL-Zwang ist deaktiviert.
+             * Nutzung:       Kann als OIDC Provider fuer eigene Apps dienen.
+          
           {% endif %}
           {% if hostvars['localhost']['install_k3s'] | bool %}
-
-          [KUBERNETES (K3s)]
-            - Beschreibung: Leichtgewichtiger Kubernetes Cluster.
-            - Master API:   https://{{ groups['new_nodes'][0] }}:6443
-            
-            1. Lokale Steuerung (von deinem Laptop):
-               Eine fertige Config wurde heruntergeladen: './kubeconfig_dhbw_lab'
-               Befehl: export KUBECONFIG=$(pwd)/kubeconfig_dhbw_lab
-               Test:   kubectl get nodes
-            
-            2. Steuerung auf der VM:
-               Logge dich per SSH auf dem Master ein.
-               Befehl: sudo kubectl get nodes
+          8. KUBERNETES CLUSTER (K3s)
+             * Struktur:      1 Master (Control Plane), {{ hostvars['localhost']['vm_count']|int - 1 }} Worker Nodes.
+             * Zugriff (Lokal):
+               1. Oeffne ein Terminal in diesem Ordner.
+               2. Befehl: export KUBECONFIG=$(pwd)/kubeconfig_dhbw
+               3. Test:   kubectl get nodes
+             * Zugriff (Auf VM):
+               1. SSH auf den Master: ssh {{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}@{{ groups['new_nodes'][0] }}
+               2. Befehl: sudo kubectl get pods -A
+          
           {% endif %}
-
           ================================================================================
       when: groups['new_nodes'] is defined

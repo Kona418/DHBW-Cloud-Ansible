@@ -46,6 +46,7 @@
       # --- Java (Variable von localhost) ---
       - "openjdk-{{ java_version }}-jdk"
       - maven
+      - gradle
       # --- Python ---
       - python3-full
       - python3-pip

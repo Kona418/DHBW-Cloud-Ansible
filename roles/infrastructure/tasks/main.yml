@@ -1,29 +1,50 @@
 ---
-- name: "Erstelle {{ vm_count }} Instanz(en) ({{ vm_image }}) mit {{ vm_volume_size }}GB Volume"
+# SCHRITT 1: Volumes explizit erstellen (mit Image!)
+- name: "Erstelle persistente Volumes ({{ vm_volume_size }}GB) aus Image {{ vm_image }}"
+  openstack.cloud.volume:
+    auth:
+      auth_url: "{{ lookup('env', 'OS_AUTH_URL') }}"
+      username: "{{ lookup('env', 'OS_USERNAME') }}"
+      password: "{{ lookup('env', 'OS_PASSWORD') }}"
+      project_name: "{{ lookup('env', 'OS_PROJECT_NAME') }}"
+      user_domain_name: "{{ lookup('env', 'OS_USER_DOMAIN_NAME') | default('Default', true) }}"
+      project_domain_id: "{{ lookup('env', 'OS_PROJECT_DOMAIN_ID') | default('default', true) }}"
+    
+    state: present
+    name: "{{ vm_name_prefix }}-{{ item }}-vol"
+    size: "{{ vm_volume_size }}"
+    # WICHTIG: Das Volume muss mit dem Image initialisiert werden!
+    image: "{{ vm_image }}" 
+    timeout: 600
+  loop: "{{ range(1, vm_count | int + 1) | list }}"
+
+# SCHRITT 2: Server erstellen (Boot from Volume)
+- name: "Starte {{ vm_count }} Instanz(en)"
   openstack.cloud.server:
-    # Authentifizierung
-    cloud: "{{ (use_env_auth | default(false) | bool) | ternary(omit, cloud_profile) }}"
+    auth:
+      auth_url: "{{ lookup('env', 'OS_AUTH_URL') }}"
+      username: "{{ lookup('env', 'OS_USERNAME') }}"
+      password: "{{ lookup('env', 'OS_PASSWORD') }}"
+      project_name: "{{ lookup('env', 'OS_PROJECT_NAME') }}"
+      user_domain_name: "{{ lookup('env', 'OS_USER_DOMAIN_NAME') | default('Default', true) }}"
+      project_domain_id: "{{ lookup('env', 'OS_PROJECT_DOMAIN_ID') | default('default', true) }}"
+    
     state: present
     name: "{{ vm_name_prefix }}-{{ item }}"
-    image: "{{ vm_image }}"
+    # KEIN 'image' hier! Wir booten vom Volume.
     flavor: "{{ vm_flavor }}"
     key_name: "{{ keypair_name }}"
     security_groups: "{{ security_group }}"
-    
-    # --- STORAGE KONFIGURATION (NEU) ---
-    boot_from_volume: true
-    volume_size: "{{ vm_volume_size | int }}"
-    terminate_volume: true  # WICHTIG: Löscht die Festplatte, wenn VM gelöscht wird
-    # -----------------------------------
-
-    # --- NETZWERK KONFIGURATION ---
     nics:
       - net-name: "{{ network_name }}"
-    auto_ip: no       
-    wait: yes         
-    timeout: 600      # Timeout erhöht, da Volume-Erstellung etwas dauern kann
-    # ------------------------------
-
+    auto_ip: no
+    wait: yes
+    timeout: 300
+    
+    # Boot from EXISTING Volume
+    boot_volume: "{{ vm_name_prefix }}-{{ item }}-vol"
+    terminate_volume: true # Löscht das Volume automatisch mit der VM
+    
     userdata: |
       #cloud-config
       package_update: true
@@ -33,6 +54,7 @@
   loop: "{{ range(1, vm_count | int + 1) | list }}"
   register: openstack_servers
 
+# SCHRITT 3: Inventory und SSH
 - name: Registriere VMs im Inventar (Interne IP)
   add_host:
     name: "{{ item.server.addresses[network_name][0].addr }}"
@@ -48,7 +70,7 @@
     port: 22
     search_regex: OpenSSH
     timeout: 300
-    delay: 10 # Delay leicht erhöht, da Boot from Volume länger dauert
+    delay: 5
   loop: "{{ openstack_servers.results }}"
 
 - name: Debug Output

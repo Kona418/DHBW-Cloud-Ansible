@@ -1,0 +1,23 @@
+---
+- name: Erstelle Arbeitsverzeichnis für Jupyter
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/jupyter_data"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: Starte JupyterLab Container
+  community.docker.docker_container:
+    name: jupyterlab
+    image: jupyter/datascience-notebook:latest
+    state: started
+    restart_policy: always
+    ports:
+      - "8888:8888"
+    volumes:
+      - "/home/{{ ansible_user }}/jupyter_data:/home/jovyan/work"
+    env:
+      # HIER: Wir holen das Passwort von localhost
+      JUPYTER_TOKEN: "{{ hostvars['localhost']['jupyter_pass'] }}"
+      GRANT_SUDO: "yes"

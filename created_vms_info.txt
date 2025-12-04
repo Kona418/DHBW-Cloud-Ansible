@@ -1,41 +1,30 @@
 ================================================================================
 DHBW CLOUD LAB - DEPLOYMENT INFO
-Erstellt am: 2025-12-04 12:00:53
+Erstellt am: 2025-12-04 14:35:58
 ================================================================================
-
 [VM UEBERSICHT]
-NAME                           | IP ADRESSE      | USER       | ROLLE
------------------------------- | --------------- | ---------- | ------------
-Cluster-Node-1                 | 141.72.176.77   | ubuntu     | Master
-Cluster-Node-2                 | 141.72.176.72   | ubuntu     | Worker
-Cluster-Node-3                 | 141.72.176.21   | ubuntu     | Worker
+NAME                           | IP ADRESSE      | USER      
+------------------------------ | --------------- | ----------
+Test-1                         | 141.72.176.19   | ubuntu    
 
 ================================================================================
 [SSH VERBINDUNG] (Copy & Paste)
 
-Cluster-Node-1                : ssh ubuntu@141.72.176.77
-Cluster-Node-2                : ssh ubuntu@141.72.176.72
-Cluster-Node-3                : ssh ubuntu@141.72.176.21
+Test-1                        : ssh ubuntu@141.72.176.19
 
 ================================================================================
-[ZUGANGSDATEN]
+[DIENSTE & ZUGANG]
 
-Linux User & Sudo Passwort: dhbw2025
+SERVICE              | ADRESSE / URL                            | LOGIN / INFO
+-------------------- | ---------------------------------------- | ---------------
 
 ================================================================================
-[SERVICES & WIKI]
+[WIKI & DOKUMENTATION]
 
-[KUBERNETES (K3s)]
-  - Beschreibung: Leichtgewichtiger Kubernetes Cluster.
-  - Master API:   https://141.72.176.77:6443
-  
-  1. Lokale Steuerung (von deinem Laptop):
-     Eine fertige Config wurde heruntergeladen: './kubeconfig_dhbw_lab'
-     Befehl: export KUBECONFIG=$(pwd)/kubeconfig_dhbw_lab
-     Test:   kubectl get nodes
-  
-  2. Steuerung auf der VM:
-     Logge dich per SSH auf dem Master ein.
-     Befehl: sudo kubectl get nodes
+1. ALLGEMEINE INFOS
+   * Linux User: ubuntu
+   * Passwort:   dhbw2025
+     (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
+      um den Bildschirmschoner im Desktop zu entsperren).
 
 ================================================================================
