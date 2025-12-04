@@ -2,16 +2,19 @@
 # --- 1. Master/Worker Identifikation ---
 - name: Identifiziere Master Node
   ansible.builtin.set_fact:
-    # Interne IP für die Cluster-Kommunikation (VM zu VM)
-    k3s_master_ip: "{{ hostvars[groups['new_nodes'][0]]['ansible_default_ipv4']['address'] }}"
-    # Bin ich der Master? (Erster Host in der Liste)
+    # Interne IP für Cluster-Kommunikation
+    k3s_master_internal_ip: "{{ hostvars[groups['new_nodes'][0]]['ansible_default_ipv4']['address'] }}"
+    # Öffentliche IP für Zertifikate und Kubeconfig ( Zugriff von außen)
+    k3s_master_public_ip: "{{ groups['new_nodes'][0] }}"
     is_master: "{{ inventory_hostname == groups['new_nodes'][0] }}"
 
 # --- 2. MASTER SETUP ---
 
+# WICHTIG: --tls-san fügt die Public IP zum SSL-Zertifikat hinzu.
+# Ohne das würde kubectl meckern, dass das Zertifikat nur für "localhost" gilt.
 - name: Installiere K3s Server (Master)
   ansible.builtin.shell: |
-    curl -sfL https://get.k3s.io | sh -
+    curl -sfL https://get.k3s.io | sh -s - server --tls-san {{ k3s_master_public_ip }}
   args:
     creates: /usr/local/bin/k3s
   when: is_master
@@ -38,30 +41,27 @@
 
 - name: Installiere K3s Agent (Worker)
   ansible.builtin.shell: |
-    curl -sfL https://get.k3s.io | K3S_URL=https://{{ k3s_master_ip }}:6443 K3S_TOKEN={{ hostvars['localhost']['global_k3s_token'] }} sh -
+    curl -sfL https://get.k3s.io | K3S_URL=https://{{ k3s_master_internal_ip }}:6443 K3S_TOKEN={{ hostvars['localhost']['global_k3s_token'] }} sh -
   args:
     creates: /usr/local/bin/k3s-agent
   when: not is_master
 
-# --- 4. ZUGRIFF (Kubeconfig holen und patchen) ---
+# --- 4. ZUGRIFF (OS-Agnostisch / Clean) ---
 
-- name: Hole Kubeconfig zum lokalen Rechner
-  ansible.builtin.fetch:
+# Schritt A: Dateiinhalt vom Server lesen (Base64 kodiert)
+- name: Lese originale Kubeconfig vom Server
+  ansible.builtin.slurp:
     src: /etc/rancher/k3s/k3s.yaml
-    dest: "./kubeconfig_dhbw_lab"
-    flat: yes
-  become: true
+  register: remote_kubeconfig
   when: is_master
 
-# FIX: Wir nutzen lineinfile, um die GANZE Zeile hart zu überschreiben.
-# inventory_hostname ist hier die Public IP (z.B. 141.72.x.x).
-- name: Setze Public IP in Kubeconfig (Lokal)
-  ansible.builtin.lineinfile:
-    path: "./kubeconfig_dhbw_lab"
-    # Suche nach IRGENDEINER Zeile, die mit "    server:" beginnt
-    regexp: '^\s*server: https://.*:6443'
-    # Ersetze sie mit der Public IP dieses Hosts
-    line: "    server: https://{{ inventory_hostname }}:6443"
+# Schritt B: Inhalt decodieren, patchen und lokal speichern
+# Wir nutzen Jinja2 'regex_replace', das läuft direkt in Ansible (Python) und braucht kein 'sed'.
+- name: Speichere gepatchte Kubeconfig lokal
+  ansible.builtin.copy:
+    content: "{{ remote_kubeconfig['content'] | b64decode | regex_replace('https://(127\\.0\\.0\\.1|localhost):6443', 'https://' + k3s_master_public_ip + ':6443') }}"
+    dest: "./kubeconfig_dhbw"
+    mode: '0600'
   delegate_to: localhost
   become: false
   when: is_master
