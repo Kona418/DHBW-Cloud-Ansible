@@ -6,7 +6,7 @@ BLUE='\033[0;34m'
 RED='\033[0;31m'
 NC='\033[0m'
 
-# --- KONFIGURATION DER FLAVORS (Aus deinem Screenshot) ---
+# --- KONFIGURATION DER FLAVORS ---
 # Format: "Name|VCPU|RAM|Disk"
 KNOWN_FLAVORS=(
     "m1.extra_tiny|1|256 MB|0 GB"
@@ -72,9 +72,7 @@ echo -e "${BLUE}=== DHBW Cloud Ansible - Environment Setup ===${NC}"
 echo "Konfiguriere deine Umgebungsvariablen für 'group_vars/all.yml'."
 echo ""
 
-# 1. Basis-Infos
-read -p "OpenStack Cloud Profil Name [hs-cloud]: " CLOUD_PROFILE
-CLOUD_PROFILE=${CLOUD_PROFILE:-hs-cloud}
+# 1. Basis-Infos (Profil-Abfrage entfernt)
 
 read -p "Netzwerk Name [public-net]: " NET_NAME
 NET_NAME=${NET_NAME:-public-net}
@@ -94,13 +92,13 @@ echo "--- Flavor Konfiguration ---"
 print_flavor_table
 
 echo "Bitte definiere deine Standard-Größen:"
-# Wir nutzen gp1.small als Default, da 2GB RAM das Minimum für Fedora/Ubuntu Server ist
+# Wir nutzen gp1.small als Default
 FLAVOR_SMALL=$(get_valid_flavor "Flavor für 'Small' (min 2GB RAM empfohlen)" "gp1.small")
 
-# Wir nutzen gp1.medium als Default (4GB RAM)
+# Wir nutzen gp1.medium als Default
 FLAVOR_MEDIUM=$(get_valid_flavor "Flavor für 'Medium'" "gp1.medium")
 
-# Wir nutzen gp1.large als Default (8GB RAM)
+# Wir nutzen gp1.large als Default
 FLAVOR_LARGE=$(get_valid_flavor "Flavor für 'Large'" "gp1.large")
 
 
@@ -111,7 +109,7 @@ cat > group_vars/all.yml <<EOF
 # Environment Konfiguration
 # Generiert am $(date)
 
-cloud_profile: "$CLOUD_PROFILE"
+# Hinweis: Authentifizierung erfolgt über Umgebungsvariablen (openrc Datei)
 network_name: "$NET_NAME"
 keypair_name: "$KEY_NAME"
 security_group: "default"

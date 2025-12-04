@@ -7,139 +7,172 @@
   connection: local
   gather_facts: false
 
+  # Lädt Standardwerte (z.B. vm_name_prefix) bevor die Fragen kommen
+  vars_files:
+    - group_vars/all.yml
+
   vars_prompt:
-    # --- BASIS DATEN ---
+    # --- BASIS ---
+    - name: prompt_vm_prefix
+      prompt: "[Basis] Name-Prefix der VMs?"
+      default: "{{ vm_name_prefix | default('dhbw-lab') }}"
+      private: no
+
     - name: vm_count
-      prompt: "Anzahl der VMs?"
+      prompt: "[Basis] Anzahl der VMs?"
       default: 1
       private: no
 
+    # --- SPECS ---
     - name: flavor_choice
-      prompt: "Leistungsklasse? (1) Small, (2) Medium, (3) Large"
+      prompt: "[Specs] Groesse? (1=Small, 2=Medium, 3=Large)"
       default: "1"
       private: no
-    
+
     - name: volume_size_gb
-      prompt: "Festplattengröße in GB? (Empfohlen: 25+ für Desktops)"
+      prompt: "[Specs] Festplatte in GB?"
       default: "25"
       private: no
 
     - name: os_choice
-      prompt: "Betriebssystem? (1) Rocky Linux 9.4, (2) Ubuntu 24.04 LTS"
+      prompt: "[Specs] OS? (1=Rocky 9, 2=Ubuntu 24)"
       default: "2"
       private: no
 
+    # --- AUTH ---
     - name: system_password
-      prompt: "Passwort für den Linux-User (Login/Sudo)? (Drücke Enter für 'dhbw2025')"
+      prompt: "[Auth] Linux Passwort?"
       default: "dhbw2025"
       private: yes
       confirm: yes
 
-    # --- JAVA VERSION (Jetzt mit Option 4) ---
+    # --- JAVA ---
     - name: java_version_choice
-      prompt: "Java Version? (1) Java 11, (2) Java 17 (LTS), (3) Java 21 (LTS)"
+      prompt: "[Java] Version? (1=v11, 2=v17, 3=v21)"
       default: "3"
       private: no
 
     # --- MODULE ---
     - name: install_docker
-      prompt: "Modul 01: Docker Engine installieren? (yes/no)"
+      prompt: "[Modul] Docker? (yes/no)"
       default: "no"
       private: no
 
     - name: install_vscode
-      prompt: "Modul 02: VS Code Server installieren? (yes/no)"
+      prompt: "[Modul] VS Code Server? (yes/no)"
       default: "no"
       private: no
 
     - name: desktop_id
-      prompt: "Modul 03: Desktop Umgebung? (0) Keine, (1) XFCE (leicht), (2) GNOME (Standard), (3) KDE (Fancy)"
+      prompt: "[Modul] Desktop? (0=Keine, 1=XFCE, 2=GNOME, 3=KDE)"
       default: "0"
       private: no
-      
+
     - name: install_database
-      prompt: "Modul 04: PostgreSQL Datenbank installieren? (yes/no)"
+      prompt: "[Modul] Datenbank (PostgreSQL)? (yes/no)"
       default: "no"
       private: no
 
     - name: install_gitea
-      prompt: "Modul 05: Gitea (Git Server) installieren? (yes/no)"
+      prompt: "[Modul] Gitea (Git Server)? (yes/no)"
       default: "no"
       private: no
 
     - name: install_keycloak
-      prompt: "Modul 06: Keycloak (IAM) installieren? (yes/no)"
+      prompt: "[Modul] Keycloak (IAM)? (yes/no)"
       default: "no"
       private: no
 
     - name: install_k3s
-      prompt: "Modul 07: K3s (Kubernetes) installieren? (yes/no)"
+      prompt: "[Modul] K3s Cluster? (yes/no)"
       default: "no"
       private: no
 
   pre_tasks:
-# 1. Passlib Check (Bestehend)
+    # --- VALIDIERUNG ---
+    - name: Validiere Benutzereingaben
+      ansible.builtin.assert:
+        that:
+          - vm_count | string is match('^[0-9]+$')
+          - flavor_choice | string is match('^[1-3]$')
+          - volume_size_gb | string is match('^[0-9]+$')
+          - os_choice | string is match('^[1-2]$')
+          - java_version_choice | string is match('^[1-3]$')
+          - install_docker | lower is match('^(yes|no)$')
+          - install_vscode | lower is match('^(yes|no)$')
+          - desktop_id | string is match('^[0-3]$')
+          - install_database | lower is match('^(yes|no)$')
+          - install_gitea | lower is match('^(yes|no)$')
+          - install_keycloak | lower is match('^(yes|no)$')
+          - install_k3s | lower is match('^(yes|no)$')
+        fail_msg: "Ungueltige Eingabe! Bitte verwende nur Zahlen fuer Auswahlmenues und 'yes'/'no' fuer Module."
+
+    # 1. Passlib Check
     - name: Stelle sicher, dass Passlib installiert ist
       ansible.builtin.pip:
         name: passlib
         state: present
       ignore_errors: true
 
-    # --- NEU: PASSWORT ALS FACT SPEICHERN ---
     - name: Speichere System Passwort als Fact
       ansible.builtin.set_fact:
         system_password: "{{ system_password }}"
-      
-    # 1. VS Code Passwort
+
+    # 2. VS Code Passwort
     - name: Frage nach VS Code Passwort
       ansible.builtin.pause:
-        prompt: " -> Welches Passwort soll VS Code haben? (Drücke Enter für 'dhbw-code')"
+        prompt: " -> [Config] Passwort fuer VS Code? (Enter fuer 'dhbw-code')"
         echo: yes 
       register: vscode_pass_input
       when: install_vscode | bool
 
-    # 2. Java Version Logik
-    - name: Setze Java Version
-      ansible.builtin.set_fact:
-        java_version: >-
-          {{ '11' if java_version_choice == '1' else 
-             '17' if java_version_choice == '2' else 
-             '21' }}
+    # 3. K3s Cluster Check
+    - name: Pruefe Cluster Groesse fuer K3s
+      block:
+        - name: Warnung und Korrektur VM Anzahl
+          ansible.builtin.pause:
+            prompt: |
+              WARNUNG: K3s Cluster benoetigt mind. 3 VMs.
+              Aktuell: {{ vm_count }}
+              -> Neue Anzahl eingeben (Enter fuer 3):
+          register: k3s_vm_override
+        
+        - name: Setze neue VM Anzahl
+          ansible.builtin.set_fact:
+            vm_count: "{{ k3s_vm_override.user_input | default(3, true) | int }}"
+      when: (install_k3s | bool) and (vm_count | int < 3)
 
-    # 3. Keycloak Compatibility Check (Keycloak braucht min Java 17)
-    - name: Erzwinge Java 17+ falls Keycloak gewählt wurde (und User Java 11 wollte)
+    # 4. Variablen Mapping & Logik
+    - name: Variablen verarbeiten und speichern
       ansible.builtin.set_fact:
-        java_version: "17"
-      when: install_keycloak | bool and java_version == '11'
-
-    # 4. Desktop Mapping
-    - name: Setze Desktop Variable
-      ansible.builtin.set_fact:
-        desktop_env: >-
-          {{ 'none'  if desktop_id == '0' else 
-             'xfce'  if desktop_id == '1' else 
-             'gnome' if desktop_id == '2' else 
-             'kde'   if desktop_id == '3' else 'none' }}
-
-    # 5. Facts speichern
-    - name: Speichere Benutzereingaben als Facts
-      ansible.builtin.set_fact:
+        # Java Mapping
+        java_version: "{{ {'1': '11', '2': '17', '3': '21'}[java_version_choice | string] }}"
+        
+        # Desktop Mapping
+        desktop_env: "{{ {'0': 'none', '1': 'xfce', '2': 'gnome', '3': 'kde'}[desktop_id | string] | default('none') }}"
+        
+        # Module & Auth
+        vm_prefix: "{{ prompt_vm_prefix }}"
         install_docker: "{{ install_docker }}"
         install_vscode: "{{ install_vscode }}"
         vscode_pass: "{{ vscode_pass_input.user_input | default('dhbw-code', true) if (vscode_pass_input.user_input is defined and vscode_pass_input.user_input | length > 0) else 'dhbw-code' }}"
-        desktop_env: "{{ desktop_env }}"
         
-        java_version: "{{ java_version }}"
-        
+        # Datenbank Automatik
         install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool) else 'no' }}"
-        
         install_gitea: "{{ install_gitea }}"
         install_keycloak: "{{ install_keycloak }}"
         install_k3s: "{{ install_k3s }}"
 
+    # 5. Java Compatibility Check
+    - name: Erzwinge Java 17+ falls Keycloak gewaehlt wurde
+      ansible.builtin.set_fact:
+        java_version: "17"
+      when: install_keycloak | bool and java_version == '11'
+
   roles:
     - role: infrastructure
       vars:
+        vm_name_prefix: "{{ prompt_vm_prefix }}"
         vm_flavor: >-
           {{ flavor_small if flavor_choice == '1' else flavor_medium if flavor_choice == '2' else flavor_large }}
         vm_image: >-
@@ -190,43 +223,125 @@
   connection: local
   gather_facts: false
   tasks:
-    - name: Ergebnis anzeigen
+    - name: Info im Terminal anzeigen
       debug:
         msg: 
-          - "--------------------------------------------------"
-          - "VM: {{ hostvars[item]['openstack_name'] }} ({{ item }})"
-          - "--------------------------------------------------"
-      loop: "{{ groups['new_nodes'] | default([]) }}"
+          - "=================================================="
+          - " FERTIG! Siehe 'created_vms_info.txt' fuer Details"
+          - "=================================================="
 
-    - name: Liste in 'created_vms.txt' speichern
+    # DATEI 1: Nur IPs
+    - name: Speichere IP Liste (created_vms_ips.txt)
       copy:
-        dest: "created_vms.txt"
+        dest: "created_vms_ips.txt"
         content: |
-          --------------------------------------------------
-          Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
-          --------------------------------------------------
           {% for host in groups['new_nodes'] | default([]) %}
-          Name: {{ hostvars[host]['openstack_name'] }}
-          IP:   {{ host }}
-          User: {{ hostvars[host]['ansible_user'] }}
-          SSH:  ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}
-          Java: {{ hostvars['localhost']['java_version'] }}
-          
-          {% if hostvars['localhost']['install_vscode'] | bool %}
-          VS Code: http://{{ host }}:8080 (Pass: {{ hostvars['localhost']['vscode_pass'] }})
-          {% endif %}
-          
+          {{ host }}
+          {% endfor %}
+      when: groups['new_nodes'] is defined
+
+    # DATEI 2: Detailbericht (Stabilisiertes Layout)
+    - name: Speichere Detail-Info (created_vms_info.txt)
+      copy:
+        dest: "created_vms_info.txt"
+        content: |
+          ================================================================================
+          DHBW CLOUD LAB - DEPLOYMENT INFO
+          Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
+          ================================================================================
+
+          [VM UEBERSICHT]
+          {{ 'NAME'.ljust(30) }} | {{ 'IP ADRESSE'.ljust(15) }} | {{ 'USER'.ljust(10) }} | {{ 'ROLLE' }}
+          {{ '-' * 30 }} | {{ '-' * 15 }} | {{ '-' * 10 }} | {{ '-' * 12 }}
+          {% for host in groups['new_nodes'] | default([]) %}
+          {{ hostvars[host]['openstack_name'].ljust(30) }} | {{ host.ljust(15) }} | {{ hostvars[host]['ansible_user'].ljust(10) }} | {{ 'Master' if loop.index == 1 and hostvars['localhost']['install_k3s']|bool else ('Worker' if hostvars['localhost']['install_k3s']|bool else '-') }}
+          {% endfor %}
+
+          ================================================================================
+          [SSH VERBINDUNG] (Copy & Paste)
+
+          {% for host in groups['new_nodes'] | default([]) %}
+          {{ hostvars[host]['openstack_name'].ljust(30) }}: ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}
+          {% endfor %}
+
+          ================================================================================
+          [ZUGANGSDATEN]
+
+          Linux User & Sudo Passwort: {{ hostvars['localhost']['system_password'] }}
           {% if hostvars['localhost']['desktop_env'] != 'none' %}
-          Desktop: http://{{ host }}:6080/vnc.html (Pass: dhbw2025)
+          Desktop (VNC) Passwort:     dhbw2025
           {% endif %}
-          
-          {% if hostvars['localhost']['install_gitea'] | bool %}
-          Gitea:   http://{{ host }}:3000
+          {% if hostvars['localhost']['install_vscode'] | bool %}
+          VS Code Passwort:           {{ hostvars['localhost']['vscode_pass'] }}
+          {% endif %}
+          {% if hostvars['localhost']['install_keycloak'] | bool %}
+          Keycloak Admin:             admin / admin
           {% endif %}
 
-          {% if hostvars['localhost']['install_keycloak'] | bool %}
-          Keycloak: http://{{ host }}:8081 (User: admin / Pass: admin)
+          ================================================================================
+          [SERVICES & WIKI]
+          {% if hostvars['localhost']['install_database'] | bool %}
+
+          [POSTGRESQL DATENBANK]
+            - Beschreibung: Relationales Datenbanksystem (Backend fuer Gitea/Keycloak).
+            - Port:         5432 (Standardmaessig nur localhost/intern).
+            - Wartung:      'sudo -u postgres psql' auf der VM ausfuehren.
           {% endif %}
-          --------------------------------------------------
-          {% endfor %}
+          {% if hostvars['localhost']['install_vscode'] | bool %}
+
+          [VS CODE SERVER]
+            - Beschreibung: Web-basierte Entwicklungsumgebung (IDE).
+            - Zugriff:      http://<IP>:8080
+            - Terminal:     Oeffne das integrierte Terminal mit 'Strg + oe' (oder Backtick).
+            - Pfade:        Deine Dateien liegen unter /home/{{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}/
+          {% endif %}
+          {% if hostvars['localhost']['desktop_env'] != 'none' %}
+
+          [DESKTOP (noVNC)]
+            - Beschreibung: Grafische Benutzeroberflaeche im Browser.
+            - Zugriff:      http://<IP>:6080/vnc.html
+            - Umgebung:     {{ hostvars['localhost']['desktop_env'] | upper }}
+            - Info:         Falls Lockscreen erscheint, Linux-Passwort nutzen. Firefox startet nativ.
+          {% endif %}
+          {% if hostvars['localhost']['install_gitea'] | bool %}
+
+          [GITEA]
+            - Beschreibung: Selbstgehosteter Git-Service (aehnlich GitHub).
+            - Zugriff:      http://<IP>:3000
+            - Info:         Erster registrierter User wird automatisch Admin.
+            - Clone:        git clone http://<IP>:3000/username/repo.git
+          {% endif %}
+          {% if hostvars['localhost']['install_keycloak'] | bool %}
+
+          [KEYCLOAK]
+            - Beschreibung: Identity & Access Management (SSO).
+            - Zugriff:      http://<IP>:8081
+            - Console:      http://<IP>:8081/admin
+            - Hinweis:      SSL-Zwang fuer den Master-Realm wurde deaktiviert (HTTP moeglich).
+          {% endif %}
+          {% if hostvars['localhost']['install_docker'] | bool %}
+
+          [DOCKER]
+            - Beschreibung: Container Plattform.
+            - Info:         User ist in 'docker' Gruppe (kein sudo noetig).
+            - Test:         docker ps
+            - Start:        docker run -d -p 80:80 nginx
+          {% endif %}
+          {% if hostvars['localhost']['install_k3s'] | bool %}
+
+          [KUBERNETES (K3s)]
+            - Beschreibung: Leichtgewichtiger Kubernetes Cluster.
+            - Master API:   https://{{ groups['new_nodes'][0] }}:6443
+            
+            1. Lokale Steuerung (von deinem Laptop):
+               Eine fertige Config wurde heruntergeladen: './kubeconfig_dhbw_lab'
+               Befehl: export KUBECONFIG=$(pwd)/kubeconfig_dhbw_lab
+               Test:   kubectl get nodes
+            
+            2. Steuerung auf der VM:
+               Logge dich per SSH auf dem Master ein.
+               Befehl: sudo kubectl get nodes
+          {% endif %}
+
+          ================================================================================
       when: groups['new_nodes'] is defined
