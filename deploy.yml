@@ -87,6 +87,11 @@
       default: "no"
       private: no
 
+    - name: install_mattermost
+      prompt: "[Modul] Mattermost (Chat)? (yes/no)"
+      default: "no"
+      private: no
+
     - name: install_k3s
       prompt: "[Modul] K3s Cluster? (yes/no)"
       default: "no"
@@ -109,6 +114,7 @@
           - install_database | lower is match('^(yes|no)$')
           - install_gitea | lower is match('^(yes|no)$')
           - install_keycloak | lower is match('^(yes|no)$')
+          - install_mattermost | lower is match('^(yes|no)$')
           - install_k3s | lower is match('^(yes|no)$')
         fail_msg: "Ungueltige Eingabe! Bitte verwende nur Zahlen fuer Auswahlmenues und 'yes'/'no' fuer Module."
 
@@ -166,9 +172,10 @@
         vscode_pass: "{{ vscode_pass_input.user_input | default('dhbw-code', true) if (vscode_pass_input.user_input is defined and vscode_pass_input.user_input | length > 0) else 'dhbw-code' }}"
         install_jupyter: "{{ install_jupyter }}"
         jupyter_pass: "{{ jupyter_pass_input.user_input | default('dhbw-code', true) if (jupyter_pass_input.user_input is defined and jupyter_pass_input.user_input | length > 0) else 'dhbw-code' }}"
-        install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool) else 'no' }}"
+        install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool or install_mattermost | bool) else 'no' }}"
         install_gitea: "{{ install_gitea }}"
         install_keycloak: "{{ install_keycloak }}"
+        install_mattermost: "{{ install_mattermost }}"
         install_k3s: "{{ install_k3s }}"
 
     # 6. Abhängigkeiten erzwingen
@@ -181,6 +188,11 @@
       ansible.builtin.set_fact:
         install_docker: "yes"
       when: install_jupyter | bool
+    
+    - name: Erzwinge Docker fuer Mattermost
+      ansible.builtin.set_fact:
+        install_docker: "yes"
+      when: install_mattermost | bool
 
   roles:
     - role: infrastructure
@@ -227,6 +239,9 @@
 
     - role: keycloak
       when: hostvars['localhost']['install_keycloak'] | bool
+
+    - role: mattermost
+      when: hostvars['localhost']['install_mattermost'] | bool
 
     - role: k3s
       when: hostvars['localhost']['install_k3s'] | bool
@@ -307,6 +322,9 @@
           {% if hostvars['localhost']['install_keycloak'] | bool %}
           {{ 'Keycloak'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8081').ljust(40) }} | User: admin / admin
           {% endif %}
+          {% if hostvars['localhost']['install_mattermost'] | bool %}
+          {{ 'Mattermost'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8065').ljust(40) }} | User: Erster Login = Admin
+          {% endif %}
           {% if hostvars['localhost']['install_k3s'] | bool %}
           {{ 'Kubernetes API'.ljust(20) }} | {{ ('https://' + groups['new_nodes'][0] + ':6443').ljust(40) }} | via Kubeconfig
           {% endif %}
@@ -369,8 +387,16 @@
              * Nutzung:       Kann als OIDC Provider fuer eigene Apps dienen.
           
           {% endif %}
+          {% if hostvars['localhost']['install_mattermost'] | bool %}
+          8. MATTERMOST (Team Chat)
+             * URL:          http://{{ groups['new_nodes'][0] }}:8065
+             * Admin:        Erstelle den ersten Account und ein Team.
+             * Architektur:  App läuft im Docker, DB läuft nativ (PostgreSQL).
+             * CLI Befehle:  cd /opt/mattermost && sudo docker compose exec mattermost mmctl ...
+          
+          {% endif %}
           {% if hostvars['localhost']['install_k3s'] | bool %}
-          8. KUBERNETES CLUSTER (K3s)
+          9. KUBERNETES CLUSTER (K3s)
              * Struktur:      1 Master (Control Plane), {{ hostvars['localhost']['vm_count']|int - 1 }} Worker Nodes.
              * Zugriff (Lokal):
                1. Oeffne ein Terminal in diesem Ordner.

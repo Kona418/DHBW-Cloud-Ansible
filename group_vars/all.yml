@@ -1,12 +1,12 @@
 ---
 # Environment Konfiguration
-# Generiert am Thu Dec  4 09:41:04 AM CET 2025
+# Generiert am So 25. Jan 00:03:21 CET 2026
 
 # Hinweis: Authentifizierung erfolgt über Umgebungsvariablen (openrc Datei)
 network_name: "DHBW"
 keypair_name: "Jannes_3"
 security_group: "default"
-vm_name_prefix: "Cluster-Node"
+vm_name_prefix: "dhbw-lab"
 
 # Definierte Flavors
 flavor_small: "gp1.small"

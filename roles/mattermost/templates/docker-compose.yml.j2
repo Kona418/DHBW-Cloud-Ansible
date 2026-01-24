@@ -1,0 +1,19 @@
+services:
+  mattermost:
+    image: mattermost/mattermost-team-edition:9.5
+    container_name: mattermost
+    restart: unless-stopped
+    # Host-Network erlaubt Zugriff auf Localhost-Postgres
+    network_mode: host
+    environment:
+      - MM_SQLSETTINGS_DRIVERNAME=postgres
+      - MM_SQLSETTINGS_DATASOURCE=postgres://mattermost:mm_secret_password@127.0.0.1:5432/mattermost?sslmode=disable&connect_timeout=10
+      - MM_SERVICESETTINGS_SITEURL=http://{{ inventory_hostname }}:8065
+      - MM_SERVICESETTINGS_LISTENADDRESS=:8065
+    volumes:
+      - /opt/mattermost/config:/mattermost/config:rw
+      - /opt/mattermost/data:/mattermost/data:rw
+      - /opt/mattermost/logs:/mattermost/logs:rw
+      - /opt/mattermost/plugins:/mattermost/plugins:rw
+      - /opt/mattermost/client/plugins:/mattermost/client/plugins:rw
+      - /etc/localtime:/etc/localtime:ro

@@ -1,22 +1,23 @@
 ================================================================================
 DHBW CLOUD LAB - DEPLOYMENT INFO
-Erstellt am: 2025-12-04 14:35:58
+Erstellt am: 2026-01-25 00:20:33
 ================================================================================
 [VM UEBERSICHT]
 NAME                           | IP ADRESSE      | USER      
 ------------------------------ | --------------- | ----------
-Test-1                         | 141.72.176.19   | ubuntu    
+mattermost-1                   | 141.72.12.226   | ubuntu    
 
 ================================================================================
 [SSH VERBINDUNG] (Copy & Paste)
 
-Test-1                        : ssh ubuntu@141.72.176.19
+mattermost-1                  : ssh ubuntu@141.72.12.226
 
 ================================================================================
 [DIENSTE & ZUGANG]
 
 SERVICE              | ADRESSE / URL                            | LOGIN / INFO
 -------------------- | ---------------------------------------- | ---------------
+Mattermost           | http://141.72.12.226:8065                | User: Erster Login = Admin
 
 ================================================================================
 [WIKI & DOKUMENTATION]
@@ -26,5 +27,18 @@ SERVICE              | ADRESSE / URL                            | LOGIN / INFO
    * Passwort:   dhbw2025
      (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
       um den Bildschirmschoner im Desktop zu entsperren).
+
+2. DOCKER
+   * Berechtigung: Der User ist bereits in der Gruppe 'docker'.
+   * Befehle:      Es ist KEIN 'sudo' vor docker Befehlen noetig.
+   * Testen:       docker run hello-world
+   * Prozessliste: docker ps
+   * Aufraeumen:   docker system prune -a
+
+8. MATTERMOST (Team Chat)
+   * URL:          http://141.72.12.226:8065
+   * Admin:        Erstelle den ersten Account und ein Team.
+   * Architektur:  App läuft im Docker, DB läuft nativ (PostgreSQL).
+   * CLI Befehle:  cd /opt/mattermost && sudo docker compose exec mattermost mmctl ...
 
 ================================================================================

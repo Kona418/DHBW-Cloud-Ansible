@@ -1,0 +1,51 @@
+---
+# --- 1. Datenbank Setup (PostgreSQL Native) ---
+- name: Erstelle Datenbank-User 'mattermost'
+  community.postgresql.postgresql_user:
+    name: mattermost
+    password: mm_secret_password  # Lab-Passwort
+  become: true
+  become_user: postgres
+
+- name: Erstelle Datenbank 'mattermost'
+  community.postgresql.postgresql_db:
+    name: mattermost
+    owner: mattermost
+  become: true
+  become_user: postgres
+
+# --- 2. Verzeichnisse ---
+- name: Erstelle Mattermost Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+  loop:
+    - /opt/mattermost
+    - /opt/mattermost/config
+    - /opt/mattermost/data
+    - /opt/mattermost/logs
+    - /opt/mattermost/plugins
+    - /opt/mattermost/client/plugins
+
+- name: Setze Schreibrechte für Docker-User (1000:1000)
+  ansible.builtin.file:
+    path: /opt/mattermost
+    owner: 2000 # Mattermost Docker User ID default
+    group: 2000
+    recurse: yes
+  become: true
+
+# --- 3. Docker Deploy ---
+- name: Kopiere docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: /opt/mattermost/docker-compose.yml
+    mode: '0644'
+
+- name: Starte Mattermost Container
+  community.docker.docker_compose_v2:
+    project_src: /opt/mattermost
+    state: present
