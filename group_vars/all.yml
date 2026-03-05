@@ -1,14 +1,14 @@
 ---
 # Environment Konfiguration
-# Generiert am So 25. Jan 00:03:21 CET 2026
+# Generiert am Mo 16. Feb 13:29:23 CET 2026
 
 # Hinweis: Authentifizierung erfolgt über Umgebungsvariablen (openrc Datei)
 network_name: "DHBW"
-keypair_name: "Jannes_3"
+keypair_name: "Jannes_Laptop_1"
 security_group: "default"
-vm_name_prefix: "dhbw-lab"
+vm_name_prefix: "Portainer"
 
 # Definierte Flavors
 flavor_small: "gp1.small"
 flavor_medium: "gp1.medium"
-flavor_large: "gp1.large"
+flavor_large: "m1.extra_large"

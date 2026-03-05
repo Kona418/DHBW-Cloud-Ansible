@@ -2,7 +2,6 @@
 - name: Installiere Pakete (OS-spezifisch)
   include_tasks: "{{ ansible_os_family }}.yml"
 
-# --- FIX 1: Polkit Regel (Bleibt gleich) ---
 - name: Erstelle Polkit Regel für Colord (Verhindert Auth-Popup)
   ansible.builtin.copy:
     dest: /etc/polkit-1/rules.d/02-allow-colord.rules
@@ -33,8 +32,6 @@
     mode: '0644'
   become: true
 
-# --- FIX 2: VS Code Persistent Fix (Clean Way) ---
-
 - name: Stelle sicher, dass lokaler Applications Ordner existiert
   ansible.builtin.file:
     path: "/home/{{ ansible_user }}/.local/share/applications"
@@ -52,7 +49,6 @@
     group: "{{ ansible_user }}"
     mode: '0644'
   ignore_errors: true 
-  # Ignoriert Fehler falls code.desktop noch nicht existiert (sollte aber durch OS-Task da sein)
 
 - name: Patch VS Code im User-Kontext (Keyring Fix)
   ansible.builtin.replace:
@@ -67,10 +63,6 @@
     line: 'alias code="code --password-store=basic"'
     create: true
     owner: "{{ ansible_user }}"
-
-# --- FIX 3: Snap Menu Integration (Environment Way) ---
-# Wir lösen dies nun über das xstartup Skript (siehe templates section unten),
-# indem wir XDG_DATA_DIRS anpassen. Kein Kopieren mehr nötig.
 
 # --- VS CODE EXTENSIONS ---
 
@@ -188,5 +180,5 @@
     name: novnc
     state: started
     enabled: yes
-    daemon_reload: yes # Wichtig, damit er die neue Datei findet
+    daemon_reload: yes
   become: true

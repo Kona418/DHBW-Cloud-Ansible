@@ -1,23 +1,23 @@
 ================================================================================
 DHBW CLOUD LAB - DEPLOYMENT INFO
-Erstellt am: 2026-01-25 00:20:33
+Erstellt am: 2026-02-16 13:55:19
 ================================================================================
 [VM UEBERSICHT]
 NAME                           | IP ADRESSE      | USER      
 ------------------------------ | --------------- | ----------
-mattermost-1                   | 141.72.12.226   | ubuntu    
+Portainer-1                    | 141.72.12.226   | ubuntu    
 
 ================================================================================
 [SSH VERBINDUNG] (Copy & Paste)
 
-mattermost-1                  : ssh ubuntu@141.72.12.226
+Portainer-1                   : ssh ubuntu@141.72.12.226
 
 ================================================================================
 [DIENSTE & ZUGANG]
 
 SERVICE              | ADRESSE / URL                            | LOGIN / INFO
 -------------------- | ---------------------------------------- | ---------------
-Mattermost           | http://141.72.12.226:8065                | User: Erster Login = Admin
+VS Code              | http://141.72.12.226:8080                | Pass: dhbw-code
 
 ================================================================================
 [WIKI & DOKUMENTATION]
@@ -35,10 +35,10 @@ Mattermost           | http://141.72.12.226:8065                | User: Erster L
    * Prozessliste: docker ps
    * Aufraeumen:   docker system prune -a
 
-8. MATTERMOST (Team Chat)
-   * URL:          http://141.72.12.226:8065
-   * Admin:        Erstelle den ersten Account und ein Team.
-   * Architektur:  App läuft im Docker, DB läuft nativ (PostgreSQL).
-   * CLI Befehle:  cd /opt/mattermost && sudo docker compose exec mattermost mmctl ...
+3. VS CODE SERVER
+   * Nutzung:      Programmieren direkt im Browser.
+   * Terminal:     Oeffnen mit 'Strg + oe' (oder Terminal -> New Terminal).
+   * Speicherort:  Dateien liegen in /home/ubuntu/workspace
+   * Extensions:   Vorinstalliert sind Python, Java, Docker, GitLens.
 
 ================================================================================
