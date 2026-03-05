@@ -59,3 +59,9 @@
   become_user: "{{ ansible_user }}"
   changed_when: false
   ignore_errors: true
+
+# --- BWSynch&Share Client (Nextcloud Desktop CLI) ---
+- name: Installiere BWSynch&Share Client (Nextcloud Desktop CLI)
+  ansible.builtin.dnf:
+    name: nextcloud-desktop-cmd
+    state: present

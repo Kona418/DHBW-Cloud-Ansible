@@ -15,16 +15,16 @@
 # --- SCHRITT 2: VNC Neustarten (Läuft als USER) ---
 - name: Restart VNC Service
   listen: "Restart VNC"
-  ansible.builtin.systemd:
-    name: vncserver.service
-    state: restarted
-    daemon_reload: true
-    scope: user
+  ansible.builtin.shell: |
+    # uid zur Laufzeit bestimmen, falls ansible_user_uid root liefert
+    uid=$(id -u {{ ansible_user }})
+    export XDG_RUNTIME_DIR="/run/user/$uid"
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
+    systemctl --user daemon-reload
+    systemctl --user restart vncserver.service
   become: true
   become_user: "{{ ansible_user }}"
-  environment:
-    # Fallback auf 1000, falls Fact fehlt, aber meistens ist ansible_user_uid da
-    XDG_RUNTIME_DIR: "/run/user/{{ ansible_user_uid | default(1000) }}"
+
 
 # --- noVNC (Unabhängig) ---
 - name: Restart noVNC

@@ -31,6 +31,8 @@ Folgende Module können interaktiv ausgewählt werden:
 | **Gitea** | Selbstgehosteter Git-Service (GitHub-Alternative). Zero-Touch Config. | `http://<IP>:3000` |
 | **Keycloak** | Identity & Access Management (IAM). Vorkonfiguriert für Dev-Mode. | `http://<IP>:8081` |
 | **Kubernetes** | K3s Cluster (Lightweight Kubernetes). Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443` |
+| **BWSynch&Share** | Hochschul-Cloud Sync-Client (Nextcloud Desktop/Client). `nextcloudcmd` steht zur Verfügung. | CLI |
+
 
 ---
 

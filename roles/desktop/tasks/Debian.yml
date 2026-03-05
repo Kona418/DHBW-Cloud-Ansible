@@ -59,6 +59,11 @@
     state: absent
     purge: true
 
+- name: Installiere dbus-x11 für GNOME Konfiguration
+  ansible.builtin.apt:
+    name: dbus-x11
+    state: present
+
 # --- 3. FIREFOX (NATIVE) ---
 - name: Entferne Firefox Snap
   community.general.snap:
@@ -93,7 +98,6 @@
       - novnc
       - python3-websockify
       - python3-numpy
-      - dbus-x11
       - libreoffice
       - evince
       - libfuse2
@@ -112,6 +116,63 @@
   ansible.builtin.apt:
     name: [ubuntu-gnome-desktop]
     state: present
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Deaktiviere GNOME PopUps und Willkommens-Screens
+  ansible.builtin.shell: |
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy remember-app-usage false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy remember-recent-files false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy send-software-usage-stats false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy report-technical-problems false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.notifications show-banners false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.notifications show-in-lock-screen false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.wm.preferences focus-mode 'click'
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.system.location enabled false
+  become: true
+  changed_when: false
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Erstelle .config Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+  loop:
+    - /home/{{ ansible_user }}/.config
+    - /home/{{ ansible_user }}/.config/autostart
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Erstelle gnome-initial-setup-done Marker (Unterdrücke Welcome Wizard)
+  ansible.builtin.file:
+    path: /home/{{ ansible_user }}/.config/gnome-initial-setup-done
+    state: touch
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Deaktiviere Ordner-Umbenennungs-Dialog (user-dirs.conf)
+  ansible.builtin.copy:
+    content: "enabled=False\n"
+    dest: /home/{{ ansible_user }}/.config/user-dirs.conf
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Verstecke Update-Notifier im Autostart
+  ansible.builtin.copy:
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Exec=update-notifier
+      Hidden=true
+    dest: /home/{{ ansible_user }}/.config/autostart/update-notifier.desktop
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
   when: hostvars['localhost']['desktop_env'] == 'gnome'
 
 - name: Installiere KDE Plasma
@@ -150,4 +211,10 @@
   community.general.snap:
     name: intellij-idea-community
     classic: true
+    state: present
+
+# --- 7. NEXTCLOUD DESKTOP GUI ---
+- name: Installiere Nextcloud Desktop GUI
+  ansible.builtin.apt:
+    name: nextcloud-desktop
     state: present

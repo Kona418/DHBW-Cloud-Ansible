@@ -1,23 +1,23 @@
 ================================================================================
 DHBW CLOUD LAB - DEPLOYMENT INFO
-Erstellt am: 2026-02-16 13:55:19
+Erstellt am: 2026-03-06 00:21:08
 ================================================================================
 [VM UEBERSICHT]
 NAME                           | IP ADRESSE      | USER      
 ------------------------------ | --------------- | ----------
-Portainer-1                    | 141.72.12.226   | ubuntu    
+pls-1                          | 141.72.176.83   | ubuntu    
 
 ================================================================================
 [SSH VERBINDUNG] (Copy & Paste)
 
-Portainer-1                   : ssh ubuntu@141.72.12.226
+pls-1                         : ssh ubuntu@141.72.176.83
 
 ================================================================================
 [DIENSTE & ZUGANG]
 
 SERVICE              | ADRESSE / URL                            | LOGIN / INFO
 -------------------- | ---------------------------------------- | ---------------
-VS Code              | http://141.72.12.226:8080                | Pass: dhbw-code
+Desktop (noVNC)      | http://141.72.176.83:6080/vnc.html       | Pass: dhbw2025
 
 ================================================================================
 [WIKI & DOKUMENTATION]
@@ -28,17 +28,10 @@ VS Code              | http://141.72.12.226:8080                | Pass: dhbw-cod
      (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
       um den Bildschirmschoner im Desktop zu entsperren).
 
-2. DOCKER
-   * Berechtigung: Der User ist bereits in der Gruppe 'docker'.
-   * Befehle:      Es ist KEIN 'sudo' vor docker Befehlen noetig.
-   * Testen:       docker run hello-world
-   * Prozessliste: docker ps
-   * Aufraeumen:   docker system prune -a
-
-3. VS CODE SERVER
-   * Nutzung:      Programmieren direkt im Browser.
-   * Terminal:     Oeffnen mit 'Strg + oe' (oder Terminal -> New Terminal).
-   * Speicherort:  Dateien liegen in /home/ubuntu/workspace
-   * Extensions:   Vorinstalliert sind Python, Java, Docker, GitLens.
+5. REMOTE DESKTOP (GNOME)
+   * Zugriff:      Ueber den Browser (noVNC). Kein VNC-Client noetig.
+   * Zwischenablage: Oeffne das Menue am linken Rand fuer Copy & Paste.
+   * Browser:      Firefox ist vorinstalliert (Native Version, stabil).
+   * IDEs:         IntelliJ IDEA und VS Code sind im Startmenue.
 
 ================================================================================
