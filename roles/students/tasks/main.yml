@@ -5,14 +5,10 @@
     current_student: "{{ hostvars['localhost']['students_info'][groups['new_nodes'].index(inventory_hostname)] }}"
   when: hostvars['localhost']['student_mode'] in ['1', '2']
 
-- name: Generiere zufälliges Root-Passwort
-  ansible.builtin.set_fact:
-    root_password: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
-
-- name: Ändere Root-Passwort
+- name: Setze zentrales Root-Passwort auf dieser VM
   ansible.builtin.user:
     name: root
-    password: "{{ root_password | password_hash('sha512') }}"
+    password: "{{ hostvars['localhost']['root_password'] | password_hash('sha512') }}"
   when: hostvars['localhost']['student_mode'] in ['1', '2']
 
 - name: Erstelle Student-Benutzer
@@ -72,5 +68,5 @@
     current_student_user: "{{ current_student.username }}"
     current_student_password: "{{ current_student.password }}"
     current_student_data: "{{ current_student }}"
-    vm_root_password: "{{ root_password }}"
+    vm_root_password: "{{ hostvars['localhost']['root_password'] }}"
   when: hostvars['localhost']['student_mode'] in ['1', '2']

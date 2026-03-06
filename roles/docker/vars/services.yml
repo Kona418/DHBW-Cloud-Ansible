@@ -1,0 +1,65 @@
+---
+# =============================================================================
+# SERVICE KATALOG — Konfigurierbare Docker Compose Services
+# =============================================================================
+# Jeder Eintrag beschreibt einen Compose-Stack, der deployed werden kann.
+#
+# Felder:
+#   id:         Eindeutiger Bezeichner (wird im Prompt angezeigt)
+#   name:       Anzeigename fuer den Benutzer
+#   template:   Dateiname des Compose-Templates unter templates/compose/
+#   companions: Zusaetzliche Templates (z.B. SQL-Init), optional
+#   requires:   Liste von Service-IDs, die als Abhaengigkeit benoetigt werden
+#   default:    true = standardmaessig ausgewaehlt im Prompt
+#   always:     true = wird IMMER deployed (nicht im Prompt angezeigt)
+#
+# Neue Services hinzufuegen:
+#   1. Compose-Template unter templates/compose/ anlegen
+#   2. Eintrag hier hinzufuegen
+#   3. Falls DB benoetigt: SQL in Companion-Datei + requires: [postgres]
+# =============================================================================
+
+docker_services:
+  - id: portainer
+    name: "Portainer (Docker Management UI)"
+    template: "00-portainer.yml.j2"
+    companions: []
+    requires: []
+    default: true
+    always: true
+
+  - id: postgres
+    name: "PostgreSQL 16 (Datenbank)"
+    template: "10-postgres.yml.j2"
+    companions:
+      - "10-postgres-init.sql.j2"
+    requires: []
+    default: true
+    always: false
+
+  - id: gitea
+    name: "Gitea (Git Server)"
+    template: "20-gitea.yml.j2"
+    companions: []
+    requires:
+      - postgres
+    default: true
+    always: false
+
+  - id: keycloak
+    name: "Keycloak (Identity Management)"
+    template: "20-keycloak.yml.j2"
+    companions: []
+    requires:
+      - postgres
+    default: false
+    always: false
+
+  - id: mattermost
+    name: "Mattermost (Team Chat)"
+    template: "20-mattermost.yml.j2"
+    companions: []
+    requires:
+      - postgres
+    default: false
+    always: false

@@ -1,5 +1,0 @@
----
-- name: Restart Keycloak
-  ansible.builtin.service:
-    name: keycloak
-    state: restarted

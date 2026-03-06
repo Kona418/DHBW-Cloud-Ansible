@@ -1,0 +1,24 @@
+# =============================================================================
+# Portainer CE — Docker Management UI
+# Automatisch deployed via Docker-Rolle (File-Discovery)
+# Port: 9443 (HTTPS) / 9000 (HTTP)
+# =============================================================================
+services:
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    restart: always
+    ports:
+      - "9443:9443"
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+
+volumes:
+  portainer_data:
+
+networks:
+  default:
+    name: app-network
+    external: true

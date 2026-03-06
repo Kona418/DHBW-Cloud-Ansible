@@ -1,0 +1,31 @@
+# =============================================================================
+# Keycloak — Identity & Access Management
+# Automatisch deployed via Docker-Rolle (File-Discovery)
+# Port: 8081
+# Benötigt: PostgreSQL (10-postgres)
+# =============================================================================
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.1
+    container_name: keycloak
+    restart: always
+    command: start-dev
+    ports:
+      - "8081:8081"
+    environment:
+      - KC_DB=postgres
+      - KC_DB_URL_HOST=postgres
+      - KC_DB_URL_PORT=5432
+      - KC_DB_URL_DATABASE=keycloak
+      - KC_DB_USERNAME=keycloak
+      - KC_DB_PASSWORD={{ hostvars['localhost']['db_keycloak_password'] }}
+      - KC_HTTP_PORT=8081
+      - KC_HOSTNAME_STRICT=false
+      - KC_HTTP_ENABLED=true
+      - KEYCLOAK_ADMIN={{ hostvars['localhost']['keycloak_admin_user'] | default('admin') }}
+      - KEYCLOAK_ADMIN_PASSWORD={{ hostvars['localhost']['keycloak_admin_password'] }}
+
+networks:
+  default:
+    name: app-network
+    external: true

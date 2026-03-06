@@ -1,0 +1,114 @@
+---
+# =========================================================================
+# Einzelner Provisioning-Versuch fuer eine VM (NICHT rekursiv)
+# =========================================================================
+# Aufgerufen aus main.yml in einem flachen Loop (vm_count * 6 Iterationen).
+#   _vm_idx   — VM-Index (0, 1, 2, ...)
+#   _attempt  — Versuchsnummer (0-5)
+#
+# Persistente Facts (ueber Iterationen hinweg):
+#   _provisioned_servers  — Liste erfolgreich erstellter Server-Objekte
+#   _vm_provision_done    — Dict {vm_idx_str: resource_name} fuer fertige VMs
+#
+# Retry-Verhalten:
+#   - Max 6 Versuche (1 initial + 5 Retries)
+#   - 5 Minuten Pause zwischen Versuchen
+#   - Bei Retry wird "-retry-N" an Volume- und VM-Namen angehaengt
+# =========================================================================
+
+# --- Alles ueberspringen wenn diese VM bereits fertig ist ---
+- name: "Provisioning Block fuer {{ vm_name_mapping[_vm_idx | string] }}"
+  when: _vm_idx | string not in (_vm_provision_done | default({}))
+  block:
+    # --- Ressourcen-Namen berechnen ---
+    - name: "Berechne Ressourcen-Namen (Versuch {{ _attempt | int + 1 }}/6)"
+      ansible.builtin.set_fact:
+        _res_name: "{{ vm_name_mapping[_vm_idx | string] }}{{ '-retry-' + (_attempt | string) if _attempt | int > 0 else '' }}"
+
+    # --- Volume erstellen ---
+    - name: "Erstelle Volume {{ _res_name }}-vol (Versuch {{ _attempt | int + 1 }}/6)"
+      openstack.cloud.volume:
+        auth:
+          auth_url: "{{ lookup('env', 'OS_AUTH_URL') }}"
+          username: "{{ lookup('env', 'OS_USERNAME') }}"
+          password: "{{ lookup('env', 'OS_PASSWORD') }}"
+          project_name: "{{ lookup('env', 'OS_PROJECT_NAME') }}"
+          user_domain_name: "{{ lookup('env', 'OS_USER_DOMAIN_NAME') | default('Default', true) }}"
+          project_domain_id: "{{ lookup('env', 'OS_PROJECT_DOMAIN_ID') | default('default', true) }}"
+        state: present
+        name: "{{ _res_name }}-vol"
+        size: "{{ vm_volume_size }}"
+        image: "{{ vm_image }}"
+        timeout: 600
+      register: _vol_res
+      ignore_errors: true
+
+    # --- Server erstellen (nur wenn Volume erfolgreich) ---
+    - name: "Erstelle Server {{ _res_name }} (Versuch {{ _attempt | int + 1 }}/6)"
+      openstack.cloud.server:
+        auth:
+          auth_url: "{{ lookup('env', 'OS_AUTH_URL') }}"
+          username: "{{ lookup('env', 'OS_USERNAME') }}"
+          password: "{{ lookup('env', 'OS_PASSWORD') }}"
+          project_name: "{{ lookup('env', 'OS_PROJECT_NAME') }}"
+          user_domain_name: "{{ lookup('env', 'OS_USER_DOMAIN_NAME') | default('Default', true) }}"
+          project_domain_id: "{{ lookup('env', 'OS_PROJECT_DOMAIN_ID') | default('default', true) }}"
+        state: present
+        name: "{{ _res_name }}"
+        flavor: "{{ vm_flavor }}"
+        key_name: "{{ keypair_name }}"
+        security_groups: "{{ security_group }}"
+        nics:
+          - net-name: "{{ network_name }}"
+        auto_ip: no
+        wait: yes
+        timeout: 300
+        boot_volume: "{{ _res_name }}-vol"
+        terminate_volume: true
+        userdata: |
+          #cloud-config
+          package_update: true
+          packages:
+            - python3
+            - python3-pip
+      register: _srv_res
+      ignore_errors: true
+      when: _vol_res is not failed
+
+    # --- ERFOLG: Server-Info speichern ---
+    - name: "Speichere Erfolg fuer {{ _res_name }}"
+      ansible.builtin.set_fact:
+        _vm_provision_done: "{{ _vm_provision_done | combine({_vm_idx | string: _res_name}) }}"
+        _provisioned_servers: "{{ _provisioned_servers + [_srv_res] }}"
+      when: >-
+        _vol_res is not failed and
+        _srv_res is defined and _srv_res is not skipped and _srv_res is not failed
+
+    # --- FEHLER + RETRY: Warte 5 min (ausser beim letzten Versuch) ---
+    - name: "Versuch {{ _attempt | int + 1 }}/6 fehlgeschlagen — Warte 5 Minuten vor Retry"
+      ansible.builtin.debug:
+        msg: >-
+          Versuch {{ _attempt | int + 1 }}/6 fehlgeschlagen fuer
+          {{ vm_name_mapping[_vm_idx | string] }}.
+          Warte 5 Minuten vor Retry {{ _attempt | int + 2 }}/6 ...
+      when: >-
+        _vm_idx | string not in _vm_provision_done and
+        _attempt | int < 5
+
+    - name: "Warte 5 Minuten vor naechstem Versuch"
+      ansible.builtin.pause:
+        seconds: 300
+      when: >-
+        _vm_idx | string not in _vm_provision_done and
+        _attempt | int < 5
+
+    # --- ENDGUELTIGER FEHLER (nach 6 Versuchen) ---
+    - name: "FEHLER: {{ vm_name_mapping[_vm_idx | string] }} konnte nicht erstellt werden"
+      ansible.builtin.fail:
+        msg: >-
+          VM {{ vm_name_mapping[_vm_idx | string] }} konnte nach 6 Versuchen
+          nicht erstellt werden! Bitte OpenStack Status pruefen und ggf.
+          haengende Ressourcen manuell loeschen.
+      when: >-
+        _vm_idx | string not in _vm_provision_done and
+        _attempt | int >= 5

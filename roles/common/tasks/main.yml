@@ -1,23 +1,113 @@
 ---
-# --- 1. USER & PASSWORT (NEU) ---
-# Setzt das Passwort, das in deploy.yml abgefragt wurde.
-# Wichtig, damit du den Lockscreen entsperren und sudo nutzen kannst.
+# =============================================================================
+# COMMON ROLE — Ubuntu-only Base Setup
+# =============================================================================
+
+# --- 1. USER & PASSWORT ---
+# Setzt das automatisch generierte Root-Passwort.
 - name: Setze Passwort für User {{ ansible_user }}
   ansible.builtin.user:
     name: "{{ ansible_user }}"
-    password: "{{ hostvars['localhost']['system_password'] | password_hash('sha512') }}"
-    # Fügt den User zur korrekten Admin-Gruppe hinzu (sudo für Debian/Ubuntu, wheel für Rocky/RHEL)
-    groups: "{{ 'sudo' if ansible_os_family == 'Debian' else 'wheel' }}"
+    password: "{{ hostvars['localhost']['root_password'] | password_hash('sha512') }}"
+    # Fügt den User zur sudo-Gruppe hinzu
+    groups: sudo
     append: yes
     shell: /bin/bash
   become: true
 
-# --- 2. OS-spezifische Installation laden ---
-# (Hier werden Debian.yml oder RedHat.yml geladen, welche die Pakete installieren)
-- name: Führe OS-spezifische Aufgaben aus
-  ansible.builtin.include_tasks: "{{ ansible_os_family }}.yml"
+- name: Setze Root-Passwort
+  ansible.builtin.user:
+    name: root
+    password: "{{ hostvars['localhost']['root_password'] | password_hash('sha512') }}"
+  become: true
 
-# --- 3. Swap Konfiguration (Plattformunabhängig) ---
+# --- 2. PAKETVERWALTUNG (Ubuntu) ---
+
+- name: Warte bis Cloud-Init fertig ist
+  ansible.builtin.wait_for:
+    path: /var/lib/cloud/instance/boot-finished
+    state: present
+    timeout: 300
+
+- name: Update Paket-Cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  register: apt_update_result
+  until: apt_update_result is success
+  retries: 20
+  delay: 10
+
+- name: Aktiviere Universe Repository
+  ansible.builtin.apt_repository:
+    repo: "deb http://archive.ubuntu.com/ubuntu {{ ansible_distribution_release }} universe"
+    state: present
+  register: repo_result
+  until: repo_result is success
+  retries: 10
+  delay: 10
+
+- name: Installiere Basispakete, Dev-Tools und CLI-Helfer
+  ansible.builtin.package:
+    name:
+      # --- Standard Tools ---
+      - curl
+      - git
+      - htop
+      - unzip
+      - zip
+      - software-properties-common
+      - acl
+      # --- CLI Helfer ---
+      - tldr
+      - lsd
+      - bat
+      # --- Python ---
+      - python3-full
+      - python3-pip
+      - python3-venv
+      - build-essential
+    state: present
+  register: package_install_result
+  until: package_install_result is success
+  retries: 10
+  delay: 15
+
+- name: Installiere Java, Maven & Gradle
+  ansible.builtin.package:
+    name:
+      - "openjdk-{{ hostvars['localhost']['java_version'] }}-jdk"
+      - maven
+      - gradle
+    state: present
+  register: java_install_result
+  until: java_install_result is success
+  retries: 10
+  delay: 15
+  when: hostvars['localhost']['java_version'] != 'none'
+
+- name: Erstelle lokales Share-Verzeichnis für User
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.local/share"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: Update tldr Cache (für User)
+  ansible.builtin.command: tldr --update
+  become: true
+  become_user: "{{ ansible_user }}"
+  changed_when: false
+  ignore_errors: true
+
+# --- BWSynch&Share Client (Nextcloud Desktop CLI) ---
+- name: Installiere BWSynch&Share Client (Nextcloud Desktop CLI)
+  ansible.builtin.apt:
+    name: nextcloud-desktop-cmd
+    state: present
+
+# --- 3. SWAP KONFIGURATION ---
 - name: Prüfe, ob Swap existiert
   ansible.builtin.stat:
     path: /swapfile
@@ -40,12 +130,12 @@
     opts: sw
     state: present
 
-# --- 4. System Konfiguration ---
+# --- 4. SYSTEM KONFIGURATION ---
 - name: Zeitzone auf Berlin setzen
   community.general.timezone:
     name: Europe/Berlin
 
-# --- 5. SSH-Konfiguration ---
+# --- 5. SSH-KONFIGURATION ---
 - name: Erlaube Passwort-Authentifizierung per SSH
   ansible.builtin.lineinfile:
     path: /etc/ssh/sshd_config
@@ -92,8 +182,8 @@
     backup: yes
   become: true
 
-- name: Neustart SSH-Dienst, damit Änderungen greifen
+- name: Neustart SSH-Dienst
   ansible.builtin.service:
-    name: "{{ 'sshd' if ansible_facts.os_family == 'RedHat' else 'ssh' }}"
+    name: ssh
     state: restarted
   become: true

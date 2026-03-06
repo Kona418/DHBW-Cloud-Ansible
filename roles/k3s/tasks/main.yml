@@ -65,3 +65,95 @@
   delegate_to: localhost
   become: false
   when: is_master
+
+# --- 5. KUBERNETES DASHBOARD (Optional) ---
+
+- name: Deploye Kubernetes Dashboard
+  when:
+    - is_master
+    - hostvars['localhost']['install_k8s_dashboard'] | default(false) | bool
+  block:
+    - name: Warte bis K3s API bereit ist
+      ansible.builtin.command: kubectl get nodes
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: k3s_ready
+      retries: 10
+      delay: 5
+      until: k3s_ready.rc == 0
+      changed_when: false
+
+    - name: Deploye Kubernetes Dashboard (v2.7.0)
+      ansible.builtin.shell: |
+        export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+        kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.7.0/aio/deploy/recommended.yaml
+      args:
+        creates: /var/lib/rancher/k3s/server/manifests/.dashboard-installed
+      register: dashboard_install
+
+    - name: Markiere Dashboard als installiert
+      ansible.builtin.file:
+        path: /var/lib/rancher/k3s/server/manifests/.dashboard-installed
+        state: touch
+        mode: '0644'
+      when: dashboard_install is changed
+
+    - name: Erlaube unsicheren Login (HTTP statt HTTPS im Uni-Netz)
+      ansible.builtin.shell: |
+        export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+        # Fuege --enable-insecure-login zu den bestehenden Args hinzu
+        kubectl -n kubernetes-dashboard patch deployment kubernetes-dashboard \
+          --type='json' \
+          -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--enable-insecure-login"}]'
+        # Restart damit die Aenderung greift
+        kubectl -n kubernetes-dashboard rollout restart deployment kubernetes-dashboard
+        kubectl -n kubernetes-dashboard rollout status deployment/kubernetes-dashboard --timeout=120s
+      changed_when: false
+
+    - name: Patche Dashboard Service auf NodePort 30080
+      ansible.builtin.shell: |
+        export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+        kubectl -n kubernetes-dashboard patch svc kubernetes-dashboard \
+          --type='json' \
+          -p='[
+            {"op":"replace","path":"/spec/type","value":"NodePort"},
+            {"op":"add","path":"/spec/ports/0/nodePort","value":30080}
+          ]'
+      changed_when: false
+
+    - name: Erstelle Dashboard Admin ServiceAccount
+      ansible.builtin.shell: |
+        export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+        kubectl apply -f - <<'EOF'
+        apiVersion: v1
+        kind: ServiceAccount
+        metadata:
+          name: admin-user
+          namespace: kubernetes-dashboard
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata:
+          name: admin-user
+        roleRef:
+          apiGroup: rbac.authorization.k8s.io
+          kind: ClusterRole
+          name: cluster-admin
+        subjects:
+        - kind: ServiceAccount
+          name: admin-user
+          namespace: kubernetes-dashboard
+        EOF
+      changed_when: false
+
+    - name: Warte auf Dashboard Pod
+      ansible.builtin.shell: |
+        export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+        kubectl -n kubernetes-dashboard rollout status deployment/kubernetes-dashboard --timeout=120s
+      changed_when: false
+
+    - name: Dashboard Zugangsinfo
+      ansible.builtin.debug:
+        msg: >-
+          Kubernetes Dashboard erreichbar unter https://{{ k3s_master_public_ip }}:30080
+          — Login-Token generieren: sudo kubectl -n kubernetes-dashboard create token admin-user

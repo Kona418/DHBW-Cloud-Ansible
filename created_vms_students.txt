@@ -1,6 +1,6 @@
 ================================================================================
 DHBW CLOUD LAB - STUDENT LOGIN INFORMATIONEN
-Erstellt am: 2026-03-06 10:47:06
+Erstellt am: 2026-03-06 21:00:37
 ================================================================================
 
 
@@ -8,42 +8,42 @@ Erstellt am: 2026-03-06 10:47:06
 STUDENT: Max Mueller (CS1)
 ================================================================================
 
-VM NAME:         dhbw-mumacs1-1
+VM NAME:         kms-now-mumacs1-1
 USERNAME:        mumacs1
-PASSWORT:        SepcYxQ3GsptRtVE
+PASSWORT:        r0Pcvg0oo3p372yt
 
 ================================================================================
 [SSH ZUGANG]
 
-ssh mumacs1@141.72.176.114  # Key oder Passwort möglich
+ssh mumacs1@141.72.176.96
 
 ================================================================================
-[WEB ENTWICKLUNG & DATENANALYSE]
+[WEB DIENSTE]
 
 VS CODE SERVER:
-URL:             http://141.72.176.114:8080
-Passwort:        dhbw-code
+URL:             http://141.72.176.96:8080
+Passwort:        4D5jH7xg7aWtpTny
 
-JUPYTER LAB (Python / Data Science):
-URL:             http://141.72.176.114:8888
-Token:           dhbw-code
+JUPYTER LAB:
+URL:             http://141.72.176.96:8888
+Token:           jeGDlHmRlOegvbuD
 
-DESKTOP (KDE):
-URL:             http://141.72.176.114:6080/vnc.html
-Passwort:        SepcYxQ3GsptRtVE
+PORTAINER (Docker Management):
+URL:             https://141.72.176.96:9443
+Login:           admin / od0jrv44sqbeiUbp
 
-================================================================================
-[BEFUGNISSE & TOOLS]
+DEVCONTAINERS:
+Quelle:          /home/jannes/Documents/03_Uni/dhbw-cloud-ansible/devcontainers
+Verzeichnis:     ~/devcontainers/<projekt>/
+Hinweis:         Ordner in VS Code oeffnen -> "Reopen in Container"
 
-* Python:        Installation vorhanden, direkter Zugang
-* Java:          Installation vorhanden, direkter Zugang
-* Git:           Installation vorhanden, direkter Zugang
-* Docker:        Konfiguriert für sudoless Zugang (neuer SSH Login erforderlich)
+ZIP UPLOAD:
+Quelle:          /home/jannes/Documents/03_Uni/dhbw-cloud-ansible/Archive.zip
+Verzeichnis:     ~/upload/
 
-Beispiel Docker Befehle:
-$ docker ps
-$ docker run hello-world
-$ docker images
+[TOOLS]
+
+* Python, Java 21, Git: Vorinstalliert* Docker: Konfiguriert (kein sudo noetig, neuer SSH Login erforderlich)
 
 ================================================================================
 
@@ -52,42 +52,42 @@ $ docker images
 STUDENT: Anna Schmidt (CS1)
 ================================================================================
 
-VM NAME:         dhbw-scancs1-2
+VM NAME:         kms-now-scancs1-2
 USERNAME:        scancs1
-PASSWORT:        3r9Ovjm1gOqoDzCG
+PASSWORT:        R5IXzmadCoaEgqf3
 
 ================================================================================
 [SSH ZUGANG]
 
-ssh scancs1@141.72.176.68  # Key oder Passwort möglich
+ssh scancs1@141.72.176.127
 
 ================================================================================
-[WEB ENTWICKLUNG & DATENANALYSE]
+[WEB DIENSTE]
 
 VS CODE SERVER:
-URL:             http://141.72.176.68:8080
-Passwort:        dhbw-code
+URL:             http://141.72.176.127:8080
+Passwort:        4D5jH7xg7aWtpTny
 
-JUPYTER LAB (Python / Data Science):
-URL:             http://141.72.176.68:8888
-Token:           dhbw-code
+JUPYTER LAB:
+URL:             http://141.72.176.127:8888
+Token:           jeGDlHmRlOegvbuD
 
-DESKTOP (KDE):
-URL:             http://141.72.176.68:6080/vnc.html
-Passwort:        3r9Ovjm1gOqoDzCG
+PORTAINER (Docker Management):
+URL:             https://141.72.176.127:9443
+Login:           admin / od0jrv44sqbeiUbp
 
-================================================================================
-[BEFUGNISSE & TOOLS]
+DEVCONTAINERS:
+Quelle:          /home/jannes/Documents/03_Uni/dhbw-cloud-ansible/devcontainers
+Verzeichnis:     ~/devcontainers/<projekt>/
+Hinweis:         Ordner in VS Code oeffnen -> "Reopen in Container"
 
-* Python:        Installation vorhanden, direkter Zugang
-* Java:          Installation vorhanden, direkter Zugang
-* Git:           Installation vorhanden, direkter Zugang
-* Docker:        Konfiguriert für sudoless Zugang (neuer SSH Login erforderlich)
+ZIP UPLOAD:
+Quelle:          /home/jannes/Documents/03_Uni/dhbw-cloud-ansible/Archive.zip
+Verzeichnis:     ~/upload/
 
-Beispiel Docker Befehle:
-$ docker ps
-$ docker run hello-world
-$ docker images
+[TOOLS]
+
+* Python, Java 21, Git: Vorinstalliert* Docker: Konfiguriert (kein sudo noetig, neuer SSH Login erforderlich)
 
 ================================================================================
 
@@ -95,9 +95,8 @@ $ docker images
 ================================================================================
 [ALLGEMEINE HINWEISE]
 
-* Alle Passwörter wurden zufällig generiert.
-* Die erste Anmeldung erfolgt mit SSH oder über den Browser (VS Code / Jupyter / Desktop).
-* Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich, neuer SSH Login nach Setup erforderlich).
-* Für weitere Unterstützung kontaktiere deinen Administrator.
+* Alle Passwoerter wurden zufaellig generiert.
+* Root-Passwort (alle VMs): od0jrv44sqbeiUbp
+* Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich).
 
 ================================================================================

@@ -18,21 +18,49 @@ Dieses Projekt löst das Problem durch **Infrastructure as Code (IaC)**:
 
 ## Features & Module
 
-Das Skript unterstützt **Ubuntu 24.04 LTS** und **Rocky Linux 9**.  
-Folgende Module können interaktiv ausgewählt werden:
+Das Skript unterstützt **Ubuntu 24.04 LTS** (Ubuntu 26.04 wird als Placeholder angeboten, nutzt aktuell das 24.04-Image).  
+Es gibt **zwei Deployment-Modi**:
+
+### Modus 1: 1zu1 (Einzelne VMs pro Student)
 
 | Modul | Beschreibung | Zugriff / Ports |
 |--------|---------------|-----------------|
 | **Docker** | Installiert Docker Engine & Docker Compose Plugin. Fügt den User zur docker-Gruppe hinzu. | CLI |
+| **Compose-Stacks** | Portainer, PostgreSQL, Gitea, Keycloak, Mattermost — automatisch per File-Discovery bereitgestellt. | Siehe Ports unten |
 | **VS Code** | VS Code Server für Entwicklung direkt im Browser. Inklusive Extensions für Python, Java & Docker. | `http://<IP>:8080` |
 | **Jupyter** | JupyterLab Data Science Umgebung (Python, Pandas, NumPy) als Container. | `http://<IP>:8888` |
 | **Desktop** | Grafische Oberfläche (XFCE, GNOME, KDE) via noVNC. Inkl. Firefox (Native), IntelliJ & VS Code Desktop. | `http://<IP>:6080/vnc.html` |
-| **Database** | PostgreSQL-Datenbankserver. Wird automatisch installiert, wenn Gitea oder Keycloak gewählt werden. | Port `5432` |
-| **Gitea** | Selbstgehosteter Git-Service (GitHub-Alternative). Zero-Touch Config. | `http://<IP>:3000` |
-| **Keycloak** | Identity & Access Management (IAM). Vorkonfiguriert für Dev-Mode. | `http://<IP>:8081` |
-| **Kubernetes** | K3s Cluster (Lightweight Kubernetes). Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443` |
-| **BWSynch&Share** | Hochschul-Cloud Sync-Client (Nextcloud Desktop/Client). `nextcloudcmd` steht zur Verfügung. | CLI |
 
+### Modus 2: 1zuN (Cluster)
+
+| Modul | Beschreibung | Zugriff / Ports |
+|--------|---------------|-----------------|
+| **K3s** | Lightweight Kubernetes Cluster. Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443` |
+| **Eclipse CHE** | Cloud IDE auf Kubernetes (Skeleton — derzeit Platzhalter). | — |
+
+### Immer installiert
+
+| Komponente | Beschreibung |
+|-------------|---------------|
+| **Java** | OpenJDK (Version 11, 17 oder 21 wählbar, Default: 21) + Maven + Gradle |
+| **Python** | Python 3 + pip + venv |
+| **Tools** | curl, git, htop, unzip, tldr, nextcloud-client |
+
+---
+
+## Docker Compose Stacks (File-Discovery)
+
+Im 1zu1-Modus werden alle Docker Compose Templates unter `roles/docker/templates/compose/` automatisch erkannt und bereitgestellt.  
+**Neue Stacks hinzufügen:** Einfach eine neue `*.yml.j2`-Datei in den compose-Ordner legen. Der Dateiname bestimmt die Reihenfolge:
+
+| Prefix | Reihenfolge | Beispiel |
+|--------|-------------|----------|
+| `00-` | Infrastruktur (zuerst) | `00-portainer.yml.j2` |
+| `10-` | Basis-Dienste | `10-postgres.yml.j2` |
+| `20-` | Applikationen | `20-gitea.yml.j2`, `20-keycloak.yml.j2`, `20-mattermost.yml.j2` |
+
+Passwoerter für Datenbanken und Services werden **automatisch zufällig generiert**.  
+Companion-Dateien (z.B. `10-postgres-init.sql.j2`) werden als `init-databases.sql` im jeweiligen Stack-Verzeichnis abgelegt.
 
 ---
 
@@ -67,22 +95,25 @@ Du wirst interaktiv gefragt, welche Module installiert werden sollen.
 `./start.sh rv_dski_data_eng_sj_25_26_1-openrc.sh`
 
 ### 3. Zugriff & Infos
-Nach erfolgreichem Durchlauf erstellt das Skript zwei Dateien im Projektordner:
+Nach erfolgreichem Durchlauf erstellt das Skript folgende Dateien im Projektordner:
 
 - `created_vms_info.txt` – Enthält alle Details, URLs, Passwörter und Wiki-Hinweise  
 - `created_vms_ips.txt` – Enthält nur IP-Adressen (für Skripte oder Copy-Paste)
+- `created_vms_students.txt` – Enthält Login-Daten pro Student (nur bei Student-Modus 1 oder 2)
 
 ---
 
 ## Konfiguration (Advanced)
 
 ### Passwörter & User
-| Komponente | Benutzername | Standardpasswort | Hinweise |
-|-------------|---------------|------------------|-----------|
-| Linux (Ubuntu/Rocky) | `ubuntu` / `rocky` | Wird interaktiv gesetzt | Gilt für sudo & Lockscreen |
+| Komponente | Benutzername | Passwort | Hinweise |
+|-------------|---------------|----------|-----------|
+| Linux (Ubuntu) | `ubuntu` | Zufällig generiert (root_password) | Gilt für sudo & Lockscreen, auf allen VMs gleich |
 | VS Code / Jupyter | — | `dhbw-code` (Default) | Kann interaktiv geändert werden |
-| VNC Desktop | — | `dhbw2025` | Standardwert |
-| Keycloak Admin | `admin` | `admin` | Dev-Modus aktiviert |
+| VNC Desktop | — | Student-Passwort oder root_password | Je nach Student-Modus |
+| Keycloak Admin | `admin` | Zufällig generiert | Wird in `created_vms_info.txt` ausgegeben |
+| PostgreSQL | `postgres` | Zufällig generiert | Interne Nutzung durch Services |
+| Compose Services | je Service | Zufällig generiert | Alle Passwörter in `created_vms_info.txt` |
 
 ### Branding (Wallpaper)
 Lege ein Bild mit dem Namen `wallpaper.jpg` im Hauptordner ab.  
@@ -101,19 +132,23 @@ Bitte stelle im Dashboard sicher, dass unter
 | 22 | SSH |
 | 80 / 443 | HTTP / HTTPS |
 | 3000 | Gitea |
+| 5432 | PostgreSQL |
+| 8065 | Mattermost |
 | 8080 | VS Code Server |
 | 8081 | Keycloak |
 | 8888 | JupyterLab |
 | 6080 | Desktop / VNC |
 | 6443 | Kubernetes API |
+| 9443 | Portainer HTTPS |
 
 ---
 
 ## Roadmap / Ideen
 
-- [ ] Eclipse Che Integration auf dem K3s Cluster  
+- [ ] Eclipse CHE vollständige Integration auf K3s Cluster  
 - [ ] Monitoring Stack (Prometheus / Grafana)  
 - [ ] Backup-Strategie für Volumes  
+- [ ] Ubuntu 26.04 LTS Image Support (sobald verfügbar)
 
 ---
 
