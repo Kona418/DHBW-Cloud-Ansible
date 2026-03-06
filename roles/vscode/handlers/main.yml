@@ -1,5 +1,5 @@
 ---
 - name: Restart code-server
   ansible.builtin.service:
-    name: "code-server@{{ ansible_user }}"
+    name: "code-server@{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
     state: restarted

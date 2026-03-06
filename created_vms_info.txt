@@ -1,24 +1,27 @@
 ================================================================================
 DHBW CLOUD LAB - DEPLOYMENT INFO
-Erstellt am: 2026-03-06 02:00:07
+Erstellt am: 2026-03-06 10:47:05
 ================================================================================
 [VM UEBERSICHT]
 NAME                           | IP ADRESSE      | USER      
 ------------------------------ | --------------- | ----------
-kms-pls-mumacs1-1              | 141.72.176.68   | ubuntu    
-kms-pls-scancs1-2              | 141.72.176.114  | ubuntu    
+dhbw-mumacs1-1                 | 141.72.176.114  | ubuntu    
+dhbw-scancs1-2                 | 141.72.176.68   | ubuntu    
 
 ================================================================================
 [SSH VERBINDUNG] (Copy & Paste)
 
-kms-pls-mumacs1-1             : ssh ubuntu@141.72.176.68  # Passwort oder Key erlaubt
-kms-pls-scancs1-2             : ssh ubuntu@141.72.176.114  # Passwort oder Key erlaubt
+dhbw-mumacs1-1                : ssh ubuntu@141.72.176.114  # Passwort oder Key erlaubt
+dhbw-scancs1-2                : ssh ubuntu@141.72.176.68  # Passwort oder Key erlaubt
 
 ================================================================================
 [DIENSTE & ZUGANG]
 
 SERVICE              | ADRESSE / URL                            | LOGIN / INFO
 -------------------- | ---------------------------------------- | ---------------
+VS Code              | http://141.72.176.114:8080               | Pass: dhbw-code
+Jupyter Lab          | http://141.72.176.114:8888               | Token: dhbw-code
+Desktop (noVNC)      | http://141.72.176.114:6080/vnc.html      | Pass: dhbw2025
 
 ================================================================================
 [WIKI & DOKUMENTATION]
@@ -28,5 +31,30 @@ SERVICE              | ADRESSE / URL                            | LOGIN / INFO
    * Passwort:   dhbw2025
      (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
       um den Bildschirmschoner im Desktop zu entsperren).
+
+2. DOCKER
+   * Berechtigung: Der User ist bereits in der Gruppe 'docker'.
+   * Befehle:      Es ist KEIN 'sudo' vor docker Befehlen noetig.
+   * Testen:       docker run hello-world
+   * Prozessliste: docker ps
+   * Aufraeumen:   docker system prune -a
+
+3. VS CODE SERVER
+   * Nutzung:      Programmieren direkt im Browser.
+   * Terminal:     Oeffnen mit 'Strg + oe' (oder Terminal -> New Terminal).
+   * Speicherort:  Dateien liegen in /home/ubuntu/workspace
+   * Extensions:   Vorinstalliert sind Python, Java, Docker, GitLens.
+
+4. JUPYTER LAB
+   * Nutzung:      Interaktive Notebooks (.ipynb) erstellen.
+   * Umgebung:     Enthaelt Python, Pandas, NumPy, SciPy, Matplotlib.
+   * Persistenz:   Speichere Notebooks im Ordner 'work' (links im Menue),
+                   damit sie auf der VM unter ~/jupyter_data landen.
+
+5. REMOTE DESKTOP (KDE)
+   * Zugriff:      Ueber den Browser (noVNC). Kein VNC-Client noetig.
+   * Zwischenablage: Oeffne das Menue am linken Rand fuer Copy & Paste.
+   * Browser:      Firefox ist vorinstalliert (Native Version, stabil).
+   * IDEs:         IntelliJ IDEA und VS Code sind im Startmenue.
 
 ================================================================================

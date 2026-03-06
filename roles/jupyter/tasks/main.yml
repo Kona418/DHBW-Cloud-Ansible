@@ -25,7 +25,10 @@
     env:
       JUPYTER_TOKEN: "{{ hostvars['localhost']['jupyter_pass'] }}"
       GRANT_SUDO: "yes"
-    user: "{{ jupyter_user }}"
+      NB_UID: "{{ hostvars[inventory_hostname]['current_student_uid'] }}"
+      CHOWN_HOME: "yes"
+      CHOWN_HOME_OPTS: "-R"
+    user: root
   when: hostvars['localhost']['student_mode'] in ['1', '2']
 
 - name: Starte JupyterLab Container als Standard-User

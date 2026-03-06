@@ -559,7 +559,7 @@
           * Java:          Installation vorhanden, direkter Zugang
           * Git:           Installation vorhanden, direkter Zugang
           {% if hostvars['localhost']['install_docker'] | bool %}
-          * Docker:        Konfiguriert für sudoless Zugang (kein Passwort erforderlich)
+          * Docker:        Konfiguriert für sudoless Zugang (neuer SSH Login erforderlich)
           
           Beispiel Docker Befehle:
           $ docker ps
@@ -576,7 +576,7 @@
           
           * Alle Passwörter wurden zufällig generiert.
           * Die erste Anmeldung erfolgt mit SSH oder über den Browser (VS Code / Jupyter / Desktop).
-          * Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich).
+          * Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich, neuer SSH Login nach Setup erforderlich).
           * Für weitere Unterstützung kontaktiere deinen Administrator.
           
           ================================================================================

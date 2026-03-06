@@ -18,13 +18,44 @@
 - name: Erstelle Student-Benutzer
   ansible.builtin.user:
     name: "{{ current_student.username }}"
-    groups: "{{ 'docker,sudo' if hostvars['localhost']['install_docker'] | lower == 'yes' else 'sudo' }}"
+    groups: "{{ 'docker,sudo' if hostvars['localhost']['install_docker'] | bool else 'sudo' }}"
     append: yes
     shell: /bin/bash
     home: "/home/{{ current_student.username }}"
     createhome: yes
     password: "{{ current_student.password | password_hash('sha512') }}"
   when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Refresh NSS cache nach Student-Erstellung (für Docker & systemd)
+  ansible.builtin.command:
+    cmd: "getent passwd {{ current_student.username }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+  register: getent_result
+
+- name: Warte kurz, damit System sich settle
+  ansible.builtin.pause:
+    seconds: 2
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Extrahiere Student UID aus getent
+  ansible.builtin.set_fact:
+    current_student_uid: "{{ getent_result.stdout.split(':')[2] }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Stelle sicher, dass Student in docker Gruppe ist
+  ansible.builtin.user:
+    name: "{{ current_student.username }}"
+    groups: docker
+    append: yes
+  when: 
+    - hostvars['localhost']['student_mode'] in ['1', '2']
+    - hostvars['localhost']['install_docker'] | bool
+
+- name: Restart Docker daemon um NSS Cache zu flushen
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+  when: hostvars['localhost']['install_docker'] | bool
 
 - name: Konfiguriere sudoers für Student (NOPASSWD für docker)
   ansible.builtin.lineinfile:
@@ -34,7 +65,7 @@
     mode: '0440'
   when: 
     - hostvars['localhost']['student_mode'] in ['1', '2']
-    - hostvars['localhost']['install_docker'] | lower == 'yes'
+    - hostvars['localhost']['install_docker'] | bool
 
 - name: Setze Student-Informationen für diese VM
   ansible.builtin.set_fact:
