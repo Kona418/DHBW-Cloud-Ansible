@@ -1,23 +1,24 @@
 ================================================================================
 DHBW CLOUD LAB - DEPLOYMENT INFO
-Erstellt am: 2026-03-06 00:21:08
+Erstellt am: 2026-03-06 02:00:07
 ================================================================================
 [VM UEBERSICHT]
 NAME                           | IP ADRESSE      | USER      
 ------------------------------ | --------------- | ----------
-pls-1                          | 141.72.176.83   | ubuntu    
+kms-pls-mumacs1-1              | 141.72.176.68   | ubuntu    
+kms-pls-scancs1-2              | 141.72.176.114  | ubuntu    
 
 ================================================================================
 [SSH VERBINDUNG] (Copy & Paste)
 
-pls-1                         : ssh ubuntu@141.72.176.83
+kms-pls-mumacs1-1             : ssh ubuntu@141.72.176.68  # Passwort oder Key erlaubt
+kms-pls-scancs1-2             : ssh ubuntu@141.72.176.114  # Passwort oder Key erlaubt
 
 ================================================================================
 [DIENSTE & ZUGANG]
 
 SERVICE              | ADRESSE / URL                            | LOGIN / INFO
 -------------------- | ---------------------------------------- | ---------------
-Desktop (noVNC)      | http://141.72.176.83:6080/vnc.html       | Pass: dhbw2025
 
 ================================================================================
 [WIKI & DOKUMENTATION]
@@ -27,11 +28,5 @@ Desktop (noVNC)      | http://141.72.176.83:6080/vnc.html       | Pass: dhbw2025
    * Passwort:   dhbw2025
      (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
       um den Bildschirmschoner im Desktop zu entsperren).
-
-5. REMOTE DESKTOP (GNOME)
-   * Zugriff:      Ueber den Browser (noVNC). Kein VNC-Client noetig.
-   * Zwischenablage: Oeffne das Menue am linken Rand fuer Copy & Paste.
-   * Browser:      Firefox ist vorinstalliert (Native Version, stabil).
-   * IDEs:         IntelliJ IDEA und VS Code sind im Startmenue.
 
 ================================================================================

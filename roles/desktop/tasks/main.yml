@@ -1,4 +1,17 @@
 ---
+- name: Setze Desktop-Benutzer
+  ansible.builtin.set_fact:
+    desktop_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+
+- name: Ermittle Desktop-Benutzer UID
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ desktop_user }}"
+
+- name: Setze Desktop UID Variable
+  ansible.builtin.set_fact:
+    desktop_uid: "{{ getent_passwd[desktop_user][1] }}"
+
 - name: Installiere Pakete (OS-spezifisch)
   include_tasks: "{{ ansible_os_family }}.yml"
 
@@ -11,7 +24,7 @@
              action.id == "org.freedesktop.color-manager.create-profile" ||
              action.id == "org.freedesktop.color-manager.modify-device" ||
              action.id == "org.freedesktop.color-manager.modify-profile") &&
-            subject.isInGroup("{{ ansible_user }}")) {
+            subject.isInGroup("{{ desktop_user }}")) {
             return polkit.Result.YES;
         }
       });
@@ -25,7 +38,7 @@
       polkit.addRule(function(action, subject) {
         // Erlaubt alle NetworkManager Aktionen für den User (kein Passwort nötig)
         if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
-            subject.isInGroup("{{ ansible_user }}")) {
+            subject.isInGroup("{{ desktop_user }}")) {
             return polkit.Result.YES;
         }
       });
@@ -34,35 +47,35 @@
 
 - name: Stelle sicher, dass lokaler Applications Ordner existiert
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.local/share/applications"
+    path: "/home/{{ desktop_user }}/.local/share/applications"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0755'
 
 - name: Kopiere VS Code Desktop Datei zum User (Override System Default)
   ansible.builtin.copy:
     src: /usr/share/applications/code.desktop
-    dest: "/home/{{ ansible_user }}/.local/share/applications/code.desktop"
+    dest: "/home/{{ desktop_user }}/.local/share/applications/code.desktop"
     remote_src: true
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0644'
   ignore_errors: true 
 
 - name: Patch VS Code im User-Kontext (Keyring Fix)
   ansible.builtin.replace:
-    path: "/home/{{ ansible_user }}/.local/share/applications/code.desktop"
+    path: "/home/{{ desktop_user }}/.local/share/applications/code.desktop"
     regexp: '^Exec=/usr/share/code/code'
     replace: 'Exec=/usr/share/code/code --password-store="basic"'
 
 - name: Setze Alias für VS Code im Terminal (für CLI Nutzung)
   ansible.builtin.lineinfile:
-    path: "/home/{{ ansible_user }}/.bashrc"
+    path: "/home/{{ desktop_user }}/.bashrc"
     regexp: '^alias code='
     line: 'alias code="code --password-store=basic"'
     create: true
-    owner: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
 
 # --- VS CODE EXTENSIONS ---
 
@@ -76,7 +89,7 @@
     - redhat.vscode-yaml
     - eamodio.gitlens
   become: true
-  become_user: "{{ ansible_user }}"
+  become_user: "{{ desktop_user }}"
   register: ext_result
   changed_when: "'successfully installed' in ext_result.stdout"
   failed_when: false
@@ -85,55 +98,64 @@
 
 - name: Erstelle .vnc Verzeichnis
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.vnc"
+    path: "/home/{{ desktop_user }}/.vnc"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0700'
 
-- name: Setze VNC Passwort
+- name: Setze VNC Passwort für Student
   ansible.builtin.shell: |
-    echo "dhbw2025" | vncpasswd -f > /home/{{ ansible_user }}/.vnc/passwd
+    echo "{{ hostvars[inventory_hostname]['current_student_password'] }}" | vncpasswd -f > /home/{{ desktop_user }}/.vnc/passwd
   args:
-    creates: "/home/{{ ansible_user }}/.vnc/passwd"
-  become_user: "{{ ansible_user }}"
+    creates: "/home/{{ desktop_user }}/.vnc/passwd"
+  become_user: "{{ desktop_user }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Setze VNC Passwort für Standard-User
+  ansible.builtin.shell: |
+    echo "dhbw2025" | vncpasswd -f > /home/{{ desktop_user }}/.vnc/passwd
+  args:
+    creates: "/home/{{ desktop_user }}/.vnc/passwd"
+  become_user: "{{ desktop_user }}"
+  when: hostvars['localhost']['student_mode'] not in ['1', '2']
 
 - name: Setze Berechtigung für Passwort-Datei
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.vnc/passwd"
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    path: "/home/{{ desktop_user }}/.vnc/passwd"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0600'
 
 - name: Erstelle xstartup Skript
   ansible.builtin.template:
     src: xstartup.j2
-    dest: "/home/{{ ansible_user }}/.vnc/xstartup"
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    dest: "/home/{{ desktop_user }}/.vnc/xstartup"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0755'
 
 # --- SERVICE MANAGEMENT (USER SCOPE) ---
 
 - name: Aktiviere Systemd Linger für den User
-  ansible.builtin.command: loginctl enable-linger {{ ansible_user }}
+  ansible.builtin.command: loginctl enable-linger {{ desktop_user }}
   args:
-    creates: "/var/lib/systemd/linger/{{ ansible_user }}"
+    creates: "/var/lib/systemd/linger/{{ desktop_user }}"
   become: true
 
 - name: Erstelle User Systemd Verzeichnis
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.config/systemd/user"
+    path: "/home/{{ desktop_user }}/.config/systemd/user"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0755'
 
 - name: Kopiere VNC User Service
   ansible.builtin.template:
     src: vncserver.user.service.j2
-    dest: "/home/{{ ansible_user }}/.config/systemd/user/vncserver.service"
-    owner: "{{ ansible_user }}"
+    dest: "/home/{{ desktop_user }}/.config/systemd/user/vncserver.service"
+    owner: "{{ desktop_user }}"
     mode: '0644'
   notify: Restart VNC
 
@@ -147,7 +169,7 @@
   ansible.builtin.shell: |
     rm -f /tmp/.X1-lock
     rm -f /tmp/.X11-unix/X1
-    rm -f /home/{{ ansible_user }}/.vnc/*.pid
+    rm -f /home/{{ desktop_user }}/.vnc/*.pid
   ignore_errors: true
   changed_when: false
 
@@ -161,9 +183,9 @@
     enabled: true
     daemon_reload: true
   become: true
-  become_user: "{{ ansible_user }}"
+  become_user: "{{ desktop_user }}"
   environment:
-    XDG_RUNTIME_DIR: "/run/user/{{ ansible_user_uid | default(1000) }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ desktop_uid }}"
 
 - name: Konfiguriere noVNC Service
   ansible.builtin.template:

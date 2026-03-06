@@ -1,0 +1,45 @@
+---
+- name: Identifiziere zugeordneten Studenten für diese VM
+  ansible.builtin.set_fact:
+    current_vm_index: "{{ groups['new_nodes'].index(inventory_hostname) }}"
+    current_student: "{{ hostvars['localhost']['students_info'][groups['new_nodes'].index(inventory_hostname)] }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Generiere zufälliges Root-Passwort
+  ansible.builtin.set_fact:
+    root_password: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+
+- name: Ändere Root-Passwort
+  ansible.builtin.user:
+    name: root
+    password: "{{ root_password | password_hash('sha512') }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Erstelle Student-Benutzer
+  ansible.builtin.user:
+    name: "{{ current_student.username }}"
+    groups: "{{ 'docker,sudo' if hostvars['localhost']['install_docker'] | lower == 'yes' else 'sudo' }}"
+    append: yes
+    shell: /bin/bash
+    home: "/home/{{ current_student.username }}"
+    createhome: yes
+    password: "{{ current_student.password | password_hash('sha512') }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Konfiguriere sudoers für Student (NOPASSWD für docker)
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers.d/student_docker
+    line: "%sudo ALL=(ALL) NOPASSWD: /usr/bin/docker"
+    create: yes
+    mode: '0440'
+  when: 
+    - hostvars['localhost']['student_mode'] in ['1', '2']
+    - hostvars['localhost']['install_docker'] | lower == 'yes'
+
+- name: Setze Student-Informationen für diese VM
+  ansible.builtin.set_fact:
+    current_student_user: "{{ current_student.username }}"
+    current_student_password: "{{ current_student.password }}"
+    current_student_data: "{{ current_student }}"
+    vm_root_password: "{{ root_password }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']

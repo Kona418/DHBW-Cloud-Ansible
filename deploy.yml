@@ -11,15 +11,21 @@
     - group_vars/all.yml
 
   vars_prompt:
+    # --- STUDENTEN (PRIORITÄT 1) ---
+    - name: student_mode
+      prompt: "[Studenten] Modus? (0=Keine, 1=Generisch, 2=CSV)"
+      default: "0"
+      private: no
+
+    - name: csv_file_path
+      prompt: "[Studenten] CSV-Datei Pfad? (Spalten: Vorname, Nachname, Kurs)"
+      default: "./students.csv"
+      private: no
+
     # --- BASIS ---
     - name: prompt_vm_prefix
       prompt: "[Basis] Name-Prefix der VMs?"
       default: "{{ vm_name_prefix | default('dhbw-lab') }}"
-      private: no
-
-    - name: vm_count
-      prompt: "[Basis] Anzahl der VMs?"
-      default: 1
       private: no
 
     # --- SPECS ---
@@ -98,11 +104,78 @@
       private: no
 
   pre_tasks:
+    # --- STUDENTEN VERARBEITUNG (PRIORITÄT 1) ---
+    
+    # --- DEFAULT VM COUNT ---
+    - name: Setze Standard VM Count
+      ansible.builtin.set_fact:
+        vm_count: 1
+    
+    # --- CSV VERARBEITUNG ---
+    - name: Lese und verarbeite CSV-Datei
+      block:
+        - name: Pruefe ob CSV-Datei existiert
+          ansible.builtin.stat:
+            path: "{{ csv_file_path }}"
+          register: csv_file_stat
+
+        - name: Fehler wenn CSV nicht existiert
+          ansible.builtin.fail:
+            msg: "CSV-Datei nicht gefunden: {{ csv_file_path }}"
+          when: not csv_file_stat.stat.exists
+
+        - name: Lese CSV
+          ansible.builtin.read_csv:
+            path: "{{ csv_file_path }}"
+          register: csv_data
+
+        - name: Generiere Student-Objekte aus CSV
+          ansible.builtin.set_fact:
+            students_list: "{{ students_list | default([]) + [{'vorname': item['Vorname'].strip(), 'nachname': item['Nachname'].strip(), 'kurs': item['Kurs'].strip()}] }}"
+          loop: "{{ csv_data.list | default([]) }}"
+
+        - name: Setze VM Count auf Anzahl der Studenten
+          ansible.builtin.set_fact:
+            vm_count: "{{ students_list | length }}"
+
+      when: student_mode == '2'
+
+    # --- GENERISCHE STUDENTEN (NUR BEI MODE 1) ---
+    - name: Frage VM Count nur bei generischen Studenten
+      ansible.builtin.pause:
+        prompt: "[Basis] Anzahl der VMs/Studenten? (Default: {{ vm_count }})"
+        echo: yes
+      register: vm_count_prompt
+      when: student_mode == '1'
+
+    - name: Setze VM Count von Prompt
+      ansible.builtin.set_fact:
+        vm_count: "{{ vm_count_prompt.user_input | default(vm_count, true) | int }}"
+      when: student_mode == '1'
+
+    - name: Generiere generische Student-Objekte
+      ansible.builtin.set_fact:
+        students_list: "{{ students_list | default([]) + [{'vorname': 'Student' + (item | string), 'nachname': 'User' + (item | string), 'kurs': 'LAB'}] }}"
+      loop: "{{ range(1, (vm_count | int) + 1) | list }}"
+      when: student_mode == '1'
+
+    # --- VM COUNT ABFRAGE FÜR KEINE STUDENTEN ---
+    - name: Frage VM Count bei Modus 0 (Keine Studenten)
+      ansible.builtin.pause:
+        prompt: "[Basis] Anzahl der VMs? (Default: {{ vm_count }})"
+        echo: yes
+      register: vm_count_prompt
+      when: student_mode == '0'
+
+    - name: Setze VM Count bei Modus 0
+      ansible.builtin.set_fact:
+        vm_count: "{{ vm_count_prompt.user_input | default(vm_count, true) | int }}"
+      when: student_mode == '0'
+
     # --- VALIDIERUNG ---
     - name: Validiere Benutzereingaben
       ansible.builtin.assert:
         that:
-          - vm_count | string is match('^[0-9]+$')
           - flavor_choice | string is match('^[1-3]$')
           - volume_size_gb | string is match('^[0-9]+$')
           - os_choice | string is match('^[1-2]$')
@@ -116,6 +189,7 @@
           - install_keycloak | lower is match('^(yes|no)$')
           - install_mattermost | lower is match('^(yes|no)$')
           - install_k3s | lower is match('^(yes|no)$')
+          - student_mode | string is match('^[0-2]$')
         fail_msg: "Ungueltige Eingabe! Bitte verwende nur Zahlen fuer Auswahlmenues und 'yes'/'no' fuer Module."
 
     # 1. Passlib Check
@@ -194,6 +268,18 @@
         install_docker: "yes"
       when: install_mattermost | bool
 
+    # --- STUDENT INFORMATIONEN SPEICHERN ---
+    - name: Berechne Student-Benutzernamen
+      ansible.builtin.set_fact:
+        students_info: "{{ students_info | default([]) + [{'vorname': item.vorname, 'nachname': item.nachname, 'kurs': item.kurs, 'username': ((item.nachname[:2] + item.vorname[:2] + (item.kurs if student_mode == '2' else 'LAB')) | lower), 'password': lookup('password', '/dev/null length=16 chars=ascii_letters,digits')}] }}"
+      loop: "{{ students_list | default([]) }}"
+      when: student_mode in ['1', '2']
+
+    - name: Speichere Student Config fuer Rollen
+      ansible.builtin.set_fact:
+        student_mode: "{{ student_mode }}"
+        students_info: "{{ students_info | default([]) }}"
+
   roles:
     - role: infrastructure
       vars:
@@ -221,6 +307,9 @@
 
     - role: docker
       when: hostvars['localhost']['install_docker'] | bool or hostvars['localhost']['install_k3s'] | bool or hostvars['localhost']['install_jupyter'] | bool
+
+    - role: students
+      when: hostvars['localhost']['student_mode'] in ['1', '2']
 
     - role: jupyter
       when: hostvars['localhost']['install_jupyter'] | bool
@@ -299,7 +388,7 @@
           [SSH VERBINDUNG] (Copy & Paste)
 
           {% for host in groups['new_nodes'] | default([]) %}
-          {{ hostvars[host]['openstack_name'].ljust(30) }}: ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}
+          {{ hostvars[host]['openstack_name'].ljust(30) }}: ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}  # Passwort oder Key erlaubt
           {% endfor %}
 
           ================================================================================
@@ -409,3 +498,86 @@
           {% endif %}
           ================================================================================
       when: groups['new_nodes'] is defined
+
+    # DATEI 3: Student Info (NEU)
+    - name: Speichere Student-Login-Info (created_vms_students.txt)
+      ansible.builtin.copy:
+        dest: "created_vms_students.txt"
+        content: |
+          ================================================================================
+          DHBW CLOUD LAB - STUDENT LOGIN INFORMATIONEN
+          Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
+          ================================================================================
+          
+          {% set vm_list = groups['new_nodes'] | default([]) %}
+          {% for vm_index in range(vm_list | length) %}
+          {% set host = vm_list[vm_index] %}
+          {% set student = hostvars['localhost']['students_info'][vm_index] %}
+          
+          ================================================================================
+          STUDENT: {{ student.vorname }} {{ student.nachname }} ({{ student.kurs }})
+          ================================================================================
+          
+          VM NAME:         {{ hostvars[host]['openstack_name'] }}
+          USERNAME:        {{ student.username }}
+          PASSWORT:        {{ student.password }}
+          
+          ================================================================================
+          [SSH ZUGANG]
+          
+          ssh {{ student.username }}@{{ host }}  # Key oder Passwort möglich
+          
+          ================================================================================
+          {% if hostvars['localhost']['install_vscode'] | bool or
+                hostvars['localhost']['install_jupyter'] | bool or
+                hostvars['localhost']['desktop_env'] != 'none' %}
+          [WEB ENTWICKLUNG & DATENANALYSE]
+          
+          {% if hostvars['localhost']['install_vscode'] | bool %}
+          VS CODE SERVER:
+          URL:             http://{{ host }}:8080
+          Passwort:        {{ hostvars['localhost']['vscode_pass'] }}
+          
+          {% endif %}
+          {% if hostvars['localhost']['install_jupyter'] | bool %}
+          JUPYTER LAB (Python / Data Science):
+          URL:             http://{{ host }}:8888
+          Token:           {{ hostvars['localhost']['jupyter_pass'] }}
+          
+          {% endif %}
+          {% if hostvars['localhost']['desktop_env'] != 'none' %}
+          DESKTOP ({{ hostvars['localhost']['desktop_env'] | upper }}):
+          URL:             http://{{ host }}:6080/vnc.html
+          Passwort:        {{ student.password }}
+          
+          {% endif %}
+          ================================================================================
+          {% endif %}
+          [BEFUGNISSE & TOOLS]
+          
+          * Python:        Installation vorhanden, direkter Zugang
+          * Java:          Installation vorhanden, direkter Zugang
+          * Git:           Installation vorhanden, direkter Zugang
+          {% if hostvars['localhost']['install_docker'] | bool %}
+          * Docker:        Konfiguriert für sudoless Zugang (kein Passwort erforderlich)
+          
+          Beispiel Docker Befehle:
+          $ docker ps
+          $ docker run hello-world
+          $ docker images
+          {% endif %}
+          
+          ================================================================================
+          
+          {% endfor %}
+          
+          ================================================================================
+          [ALLGEMEINE HINWEISE]
+          
+          * Alle Passwörter wurden zufällig generiert.
+          * Die erste Anmeldung erfolgt mit SSH oder über den Browser (VS Code / Jupyter / Desktop).
+          * Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich).
+          * Für weitere Unterstützung kontaktiere deinen Administrator.
+          
+          ================================================================================
+      when: hostvars['localhost']['student_mode'] in ['1', '2']

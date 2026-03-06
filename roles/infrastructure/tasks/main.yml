@@ -1,4 +1,16 @@
 ---
+# SCHRITT 0: Vorbereitung - Berechne VM-Namen
+- name: Berechne VM-Namen basierend auf Student-Modus
+  ansible.builtin.set_fact:
+    vm_name_mapping: "{{ vm_name_mapping | default({}) | combine({loop_index | string: vm_name}) }}"
+  loop: "{{ range(0, vm_count | int) | list }}"
+  loop_control:
+    index_var: loop_index
+  vars:
+    student: "{{ hostvars['localhost']['students_info'][loop_index] if hostvars['localhost']['student_mode'] in ['1', '2'] else {} }}"
+    student_suffix: "{{ ((student.nachname[:2] + student.vorname[:2] + (student.kurs if hostvars['localhost']['student_mode'] == '2' else 'LAB')) | lower) if hostvars['localhost']['student_mode'] in ['1', '2'] else '' }}"
+    vm_name: "{% if hostvars['localhost']['student_mode'] in ['1', '2'] %}{{ vm_name_prefix }}-{{ student_suffix }}-{{ loop_index + 1 }}{% else %}{{ vm_name_prefix }}-{{ loop_index + 1 }}{% endif %}"
+
 # SCHRITT 1: Volumes explizit erstellen (mit Image!)
 - name: "Erstelle persistente Volumes ({{ vm_volume_size }}GB) aus Image {{ vm_image }}"
   openstack.cloud.volume:
@@ -11,12 +23,14 @@
       project_domain_id: "{{ lookup('env', 'OS_PROJECT_DOMAIN_ID') | default('default', true) }}"
     
     state: present
-    name: "{{ vm_name_prefix }}-{{ item }}-vol"
+    name: "{{ vm_name_mapping[loop_index | string] }}-vol"
     size: "{{ vm_volume_size }}"
     # WICHTIG: Das Volume muss mit dem Image initialisiert werden!
     image: "{{ vm_image }}" 
     timeout: 600
-  loop: "{{ range(1, vm_count | int + 1) | list }}"
+  loop: "{{ range(0, vm_count | int) | list }}"
+  loop_control:
+    index_var: loop_index
 
 # SCHRITT 2: Server erstellen (Boot from Volume)
 - name: "Starte {{ vm_count }} Instanz(en)"
@@ -30,7 +44,7 @@
       project_domain_id: "{{ lookup('env', 'OS_PROJECT_DOMAIN_ID') | default('default', true) }}"
     
     state: present
-    name: "{{ vm_name_prefix }}-{{ item }}"
+    name: "{{ vm_name_mapping[loop_index | string] }}"
     # KEIN 'image' hier! Wir booten vom Volume.
     flavor: "{{ vm_flavor }}"
     key_name: "{{ keypair_name }}"
@@ -42,7 +56,7 @@
     timeout: 300
     
     # Boot from EXISTING Volume
-    boot_volume: "{{ vm_name_prefix }}-{{ item }}-vol"
+    boot_volume: "{{ vm_name_mapping[loop_index | string] }}-vol"
     terminate_volume: true # Löscht das Volume automatisch mit der VM
     
     userdata: |
@@ -51,7 +65,9 @@
       packages:
         - python3
         - python3-pip
-  loop: "{{ range(1, vm_count | int + 1) | list }}"
+  loop: "{{ range(0, vm_count | int) | list }}"
+  loop_control:
+    index_var: loop_index
   register: openstack_servers
 
 # SCHRITT 3: Inventory und SSH

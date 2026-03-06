@@ -1,0 +1,61 @@
+================================================================================
+DHBW CLOUD LAB - STUDENT LOGIN INFORMATIONEN
+Erstellt am: 2026-03-06 02:00:08
+================================================================================
+
+
+================================================================================
+STUDENT: Max Mueller (CS1)
+================================================================================
+
+VM NAME:         kms-pls-mumacs1-1
+USERNAME:        mumacs1
+PASSWORT:        VL29hME26IzEqL2t
+
+================================================================================
+[SSH ZUGANG]
+
+ssh mumacs1@141.72.176.68  # Key oder Passwort möglich
+
+================================================================================
+[BEFUGNISSE & TOOLS]
+
+* Python:        Installation vorhanden, direkter Zugang
+* Java:          Installation vorhanden, direkter Zugang
+* Git:           Installation vorhanden, direkter Zugang
+
+================================================================================
+
+
+================================================================================
+STUDENT: Anna Schmidt (CS1)
+================================================================================
+
+VM NAME:         kms-pls-scancs1-2
+USERNAME:        scancs1
+PASSWORT:        25gD9ydcgYSqREg6
+
+================================================================================
+[SSH ZUGANG]
+
+ssh scancs1@141.72.176.114  # Key oder Passwort möglich
+
+================================================================================
+[BEFUGNISSE & TOOLS]
+
+* Python:        Installation vorhanden, direkter Zugang
+* Java:          Installation vorhanden, direkter Zugang
+* Git:           Installation vorhanden, direkter Zugang
+
+================================================================================
+
+
+================================================================================
+[ALLGEMEINE HINWEISE]
+
+* Alle Passwörter wurden zufällig generiert.
+* Die erste Anmeldung erfolgt mit SSH oder über den Browser (VS Code / Jupyter / Desktop).
+* Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich).
+* Für weitere Unterstützung kontaktiere deinen Administrator.
+
+================================================================================
