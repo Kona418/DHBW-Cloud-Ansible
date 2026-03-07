@@ -1,30 +1,43 @@
 ---
+- name: Setze Code-Server Benutzer
+  ansible.builtin.set_fact:
+    codeserver_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+
 - name: Installiere code-server (via offiziellem Skript)
   ansible.builtin.shell: curl -fsSL https://code-server.dev/install.sh | sh
   args:
     creates: /usr/bin/code-server
 
-- name: Erstelle Config Verzeichnis
+- name: Erstelle Config Verzeichnis für Student
+  ansible.builtin.file:
+    path: "/home/{{ codeserver_user }}/.config/code-server"
+    state: directory
+    owner: "{{ codeserver_user }}"
+    group: "{{ codeserver_user }}"
+    mode: '0755'
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Erstelle Config Verzeichnis für Standard-User
   ansible.builtin.file:
     path: "/home/{{ ansible_user }}/.config/code-server"
     state: directory
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
     mode: '0755'
+  when: hostvars['localhost']['student_mode'] not in ['1', '2']
 
 - name: Kopiere Konfiguration
   ansible.builtin.template:
     src: config.yaml.j2
-    dest: "/home/{{ ansible_user }}/.config/code-server/config.yaml"
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    dest: "/home/{{ codeserver_user }}/.config/code-server/config.yaml"
+    owner: "{{ codeserver_user }}"
+    group: "{{ codeserver_user }}"
     mode: '0600'
   notify: Restart code-server
 
 - name: Aktiviere und starte code-server Service
   ansible.builtin.service:
-    # Der Service wird vom Install-Skript als Template angelegt
-    name: "code-server@{{ ansible_user }}" 
+    name: "code-server@{{ codeserver_user }}" 
     state: started
     enabled: yes
 
@@ -33,3 +46,27 @@
     port: 8080
     delay: 2
     timeout: 30
+
+# --- EXTENSIONS ---
+
+- name: Installiere code-server Extensions
+  ansible.builtin.command:
+    cmd: "code-server --install-extension {{ item }}"
+  loop:
+    - vscjava.vscode-java-pack
+    - ms-python.python
+    - ms-azuretools.vscode-docker
+    - redhat.vscode-yaml
+    - eamodio.gitlens
+  become: true
+  become_user: "{{ codeserver_user }}"
+  environment:
+    HOME: "/home/{{ codeserver_user }}"
+  register: cs_ext_result
+  changed_when: "'was successfully installed' in cs_ext_result.stdout"
+  failed_when: false
+
+- name: Restarte code-server nach Extension-Installation
+  ansible.builtin.service:
+    name: "code-server@{{ codeserver_user }}"
+    state: restarted

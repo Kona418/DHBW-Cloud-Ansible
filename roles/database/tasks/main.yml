@@ -1,9 +1,0 @@
----
-- name: Installiere PostgreSQL (OS-spezifisch)
-  include_tasks: "{{ ansible_os_family }}.yml"
-
-- name: Starte und aktiviere PostgreSQL Service
-  ansible.builtin.service:
-    name: postgresql
-    state: started
-    enabled: yes

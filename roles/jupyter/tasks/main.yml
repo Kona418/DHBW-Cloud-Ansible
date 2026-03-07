@@ -1,13 +1,18 @@
 ---
+- name: Setze Jupyter-Benutzer
+  ansible.builtin.set_fact:
+    jupyter_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+    jupyter_home: "/home/{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+
 - name: Erstelle Arbeitsverzeichnis für Jupyter
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/jupyter_data"
+    path: "{{ jupyter_home }}/jupyter_data"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ jupyter_user }}"
+    group: "{{ jupyter_user }}"
     mode: '0755'
 
-- name: Starte JupyterLab Container
+- name: Starte JupyterLab Container als Student
   community.docker.docker_container:
     name: jupyterlab
     image: jupyter/datascience-notebook:latest
@@ -16,8 +21,27 @@
     ports:
       - "8888:8888"
     volumes:
-      - "/home/{{ ansible_user }}/jupyter_data:/home/jovyan/work"
+      - "{{ jupyter_home }}/jupyter_data:/home/jovyan/work"
     env:
-      # HIER: Wir holen das Passwort von localhost
       JUPYTER_TOKEN: "{{ hostvars['localhost']['jupyter_pass'] }}"
       GRANT_SUDO: "yes"
+      NB_UID: "{{ hostvars[inventory_hostname]['current_student_uid'] }}"
+      CHOWN_HOME: "yes"
+      CHOWN_HOME_OPTS: "-R"
+    user: root
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Starte JupyterLab Container als Standard-User
+  community.docker.docker_container:
+    name: jupyterlab
+    image: jupyter/datascience-notebook:latest
+    state: started
+    restart_policy: always
+    ports:
+      - "8888:8888"
+    volumes:
+      - "{{ jupyter_home }}/jupyter_data:/home/jovyan/work"
+    env:
+      JUPYTER_TOKEN: "{{ hostvars['localhost']['jupyter_pass'] }}"
+      GRANT_SUDO: "yes"
+  when: hostvars['localhost']['student_mode'] not in ['1', '2']

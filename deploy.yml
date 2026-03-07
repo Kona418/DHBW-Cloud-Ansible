@@ -1,4 +1,12 @@
 ---
+# =============================================================================
+# DHBW Cloud Lab — Deploy Playbook
+# =============================================================================
+# Mode-System:
+#   1zu1 — Eine VM pro Student/Nutzer (Desktop, VS Code, Jupyter, Docker+Compose)
+#   1zuN — N VMs als Cluster (K3s, Eclipse CHE)
+# =============================================================================
+
 # -----------------------------------------------------------------------
 # PLAY 1: Menü & Provisioning (Lokal auf deinem PC)
 # -----------------------------------------------------------------------
@@ -17,11 +25,6 @@
       default: "{{ vm_name_prefix | default('dhbw-lab') }}"
       private: no
 
-    - name: vm_count
-      prompt: "[Basis] Anzahl der VMs?"
-      default: 1
-      private: no
-
     # --- SPECS ---
     - name: flavor_choice
       prompt: "[Specs] Groesse? (1=Small, 2=Medium, 3=Large)"
@@ -34,165 +37,540 @@
       private: no
 
     - name: os_choice
-      prompt: "[Specs] OS? (1=Rocky 9, 2=Ubuntu 24)"
-      default: "2"
+      prompt: "[Specs] OS? (1=Ubuntu 24.04, 2=Ubuntu 26.04 [noch nicht verfuegbar])"
+      default: "1"
       private: no
 
-    # --- AUTH ---
-    - name: system_password
-      prompt: "[Auth] Linux Passwort?"
-      default: "dhbw2025"
-      private: yes
-      confirm: yes
-
-    # --- JAVA ---
-    - name: java_version_choice
-      prompt: "[Java] Version? (1=v11, 2=v17, 3=v21)"
-      default: "3"
-      private: no
-
-    # --- MODULE ---
-    - name: install_docker
-      prompt: "[Modul] Docker? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: install_vscode
-      prompt: "[Modul] VS Code Server? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: desktop_id
-      prompt: "[Modul] Desktop? (0=Keine, 1=XFCE, 2=GNOME, 3=KDE)"
-      default: "0"
-      private: no
-
-    - name: install_jupyter
-      prompt: "[Modul] JupyterLab (Data Science)? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: install_database
-      prompt: "[Modul] Datenbank (PostgreSQL)? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: install_gitea
-      prompt: "[Modul] Gitea (Git Server)? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: install_keycloak
-      prompt: "[Modul] Keycloak (IAM)? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: install_mattermost
-      prompt: "[Modul] Mattermost (Chat)? (yes/no)"
-      default: "no"
-      private: no
-
-    - name: install_k3s
-      prompt: "[Modul] K3s Cluster? (yes/no)"
-      default: "no"
+    # --- MODUS ---
+    - name: deploy_mode
+      prompt: "[Modus] Deployment-Modus? (1=1zu1 Einzelne VMs, 2=1zuN Cluster)"
+      default: "1"
       private: no
 
   pre_tasks:
-    # --- VALIDIERUNG ---
-    - name: Validiere Benutzereingaben
+    # =================================================================
+    # VALIDIERUNG DER BASIS-EINGABEN
+    # =================================================================
+    - name: Validiere Basis-Eingaben
       ansible.builtin.assert:
         that:
-          - vm_count | string is match('^[0-9]+$')
           - flavor_choice | string is match('^[1-3]$')
           - volume_size_gb | string is match('^[0-9]+$')
           - os_choice | string is match('^[1-2]$')
-          - java_version_choice | string is match('^[1-3]$')
-          - install_docker | lower is match('^(yes|no)$')
-          - install_vscode | lower is match('^(yes|no)$')
-          - desktop_id | string is match('^[0-3]$')
-          - install_jupyter | lower is match('^(yes|no)$')
-          - install_database | lower is match('^(yes|no)$')
-          - install_gitea | lower is match('^(yes|no)$')
-          - install_keycloak | lower is match('^(yes|no)$')
-          - install_mattermost | lower is match('^(yes|no)$')
-          - install_k3s | lower is match('^(yes|no)$')
-        fail_msg: "Ungueltige Eingabe! Bitte verwende nur Zahlen fuer Auswahlmenues und 'yes'/'no' fuer Module."
+          - deploy_mode | string is match('^[1-2]$')
+        fail_msg: "Ungueltige Eingabe! Bitte verwende die angegebenen Optionen."
 
-    # 1. Passlib Check
+    # =================================================================
+    # PASSLIB CHECK
+    # =================================================================
     - name: Stelle sicher, dass Passlib installiert ist
       ansible.builtin.pip:
         name: passlib
         state: present
       ignore_errors: true
 
-    - name: Speichere System Passwort als Fact
+    # =================================================================
+    # GEMEINSAME VARIABLEN
+    # =================================================================
+    - name: Verarbeite Basis-Variablen
       ansible.builtin.set_fact:
-        system_password: "{{ system_password }}"
-
-    # 2. VS Code Passwort
-    - name: Frage nach VS Code Passwort
-      ansible.builtin.pause:
-        prompt: " -> [Config] Passwort fuer VS Code? (Enter fuer 'dhbw-code')"
-        echo: yes 
-      register: vscode_pass_input
-      when: install_vscode | bool
-
-    # 3. Jupyter Passwort
-    - name: Frage nach Jupyter Passwort
-      ansible.builtin.pause:
-        prompt: " -> [Config] Passwort fuer Jupyter Lab? (Enter fuer 'dhbw-code')"
-        echo: yes 
-      register: jupyter_pass_input
-      when: install_jupyter | bool
-
-    # 4. K3s Cluster Check
-    - name: Pruefe Cluster Groesse fuer K3s
-      block:
-        - name: Warnung und Korrektur VM Anzahl
-          ansible.builtin.pause:
-            prompt: |
-              WARNUNG: K3s Cluster benoetigt mind. 3 VMs.
-              Aktuell: {{ vm_count }}
-              -> Neue Anzahl eingeben (Enter fuer 3):
-          register: k3s_vm_override
-        
-        - name: Setze neue VM Anzahl
-          ansible.builtin.set_fact:
-            vm_count: "{{ k3s_vm_override.user_input | default(3, true) | int }}"
-      when: (install_k3s | bool) and (vm_count | int < 3)
-
-    # 5. Variablen Mapping & Logik
-    - name: Variablen verarbeiten und speichern
-      ansible.builtin.set_fact:
-        java_version: "{{ {'1': '11', '2': '17', '3': '21'}[java_version_choice | string] }}"
-        desktop_env: "{{ {'0': 'none', '1': 'xfce', '2': 'gnome', '3': 'kde'}[desktop_id | string] | default('none') }}"
         vm_prefix: "{{ prompt_vm_prefix }}"
-        install_docker: "{{ install_docker }}"
-        install_vscode: "{{ install_vscode }}"
-        vscode_pass: "{{ vscode_pass_input.user_input | default('dhbw-code', true) if (vscode_pass_input.user_input is defined and vscode_pass_input.user_input | length > 0) else 'dhbw-code' }}"
-        install_jupyter: "{{ install_jupyter }}"
-        jupyter_pass: "{{ jupyter_pass_input.user_input | default('dhbw-code', true) if (jupyter_pass_input.user_input is defined and jupyter_pass_input.user_input | length > 0) else 'dhbw-code' }}"
-        install_database: "{{ 'yes' if (install_database | bool or install_gitea | bool or install_keycloak | bool or install_mattermost | bool) else 'no' }}"
-        install_gitea: "{{ install_gitea }}"
-        install_keycloak: "{{ install_keycloak }}"
-        install_mattermost: "{{ install_mattermost }}"
-        install_k3s: "{{ install_k3s }}"
+        vm_count: 1
+        deploy_mode: "{{ deploy_mode }}"
 
-    # 6. Abhängigkeiten erzwingen
-    - name: Erzwinge Java 17+ fuer Keycloak
-      ansible.builtin.set_fact:
-        java_version: "17"
-      when: install_keycloak | bool and java_version == '11'
+    - name: Warnung bei Ubuntu 26.04 (noch nicht verfuegbar)
+      ansible.builtin.debug:
+        msg: "HINWEIS: Ubuntu 26.04 Image ist noch nicht verfuegbar. Es wird Ubuntu 24.04 verwendet."
+      when: os_choice == '2'
 
-    - name: Erzwinge Docker fuer Jupyter
+    # =================================================================
+    # ROOT-PASSWORT GENERIEREN (einmalig, auf allen VMs gleich)
+    # =================================================================
+    - name: Generiere zentrales Root-Passwort
       ansible.builtin.set_fact:
-        install_docker: "yes"
-      when: install_jupyter | bool
-    
-    - name: Erzwinge Docker fuer Mattermost
+        root_password: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+
+    # =================================================================
+    # SERVICE-PASSWOERTER GENERIEREN (fuer Compose-Stacks)
+    # =================================================================
+    - name: Generiere Service-Passwoerter
       ansible.builtin.set_fact:
-        install_docker: "yes"
-      when: install_mattermost | bool
+        db_root_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+        db_gitea_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+        db_keycloak_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+        db_mattermost_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+        keycloak_admin_user: "admin"
+        keycloak_admin_password: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+        vscode_pass: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+        jupyter_pass: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+
+    # =================================================================
+    # MODUS 1zu1: EINZELNE VMs
+    # =================================================================
+    - name: "1zu1 Modus — Konfiguration"
+      when: deploy_mode == '1'
+      block:
+        # --- Studenten Modus ---
+        - name: Frage nach Student-Modus
+          ansible.builtin.pause:
+            prompt: "[Studenten] Modus? (0=Keine, 1=Generisch, 2=CSV) [0]"
+            echo: yes
+          register: student_mode_input
+
+        - name: Setze Student-Modus
+          ansible.builtin.set_fact:
+            student_mode: "{{ student_mode_input.user_input | default('0', true) | string }}"
+
+        - name: Validiere Student-Modus
+          ansible.builtin.assert:
+            that:
+              - student_mode is match('^[0-2]$')
+            fail_msg: "Student-Modus muss 0, 1 oder 2 sein."
+
+        # --- CSV VERARBEITUNG ---
+        - name: CSV Verarbeitung
+          when: student_mode == '2'
+          block:
+            - name: Frage nach CSV-Pfad
+              ansible.builtin.pause:
+                prompt: "[Studenten] CSV-Datei Pfad? (Spalten: Vorname, Nachname, Kurs) [./students.csv]"
+                echo: yes
+              register: csv_path_input
+
+            - name: Setze CSV-Pfad
+              ansible.builtin.set_fact:
+                csv_file_path: "{{ csv_path_input.user_input | default('./students.csv', true) }}"
+
+            - name: Pruefe ob CSV-Datei existiert
+              ansible.builtin.stat:
+                path: "{{ csv_file_path }}"
+              register: csv_file_stat
+
+            - name: Fehler wenn CSV nicht existiert
+              ansible.builtin.fail:
+                msg: "CSV-Datei nicht gefunden: {{ csv_file_path }}"
+              when: not csv_file_stat.stat.exists
+
+            - name: Lese CSV
+              ansible.builtin.read_csv:
+                path: "{{ csv_file_path }}"
+              register: csv_data
+
+            - name: Generiere Student-Objekte aus CSV
+              ansible.builtin.set_fact:
+                students_list: "{{ students_list | default([]) + [{'vorname': item['Vorname'].strip(), 'nachname': item['Nachname'].strip(), 'kurs': item['Kurs'].strip()}] }}"
+              loop: "{{ csv_data.list | default([]) }}"
+
+            - name: Setze VM Count auf Anzahl der Studenten
+              ansible.builtin.set_fact:
+                vm_count: "{{ students_list | length }}"
+
+        # --- GENERISCHE STUDENTEN (MODE 1) ---
+        - name: Generische Studenten Konfiguration
+          when: student_mode == '1'
+          block:
+            - name: Frage VM/Studenten Anzahl
+              ansible.builtin.pause:
+                prompt: "[Basis] Anzahl der VMs/Studenten? [1]"
+                echo: yes
+              register: vm_count_prompt
+
+            - name: Setze VM Count
+              ansible.builtin.set_fact:
+                vm_count: "{{ vm_count_prompt.user_input | default('1', true) | int }}"
+
+            - name: Generiere generische Student-Objekte
+              ansible.builtin.set_fact:
+                students_list: "{{ students_list | default([]) + [{'vorname': 'Student' + (item | string), 'nachname': 'User' + (item | string), 'kurs': 'LAB'}] }}"
+              loop: "{{ range(1, (vm_count | int) + 1) | list }}"
+
+        # --- VM COUNT FUER KEINE STUDENTEN ---
+        - name: VM Count ohne Studenten
+          when: student_mode == '0'
+          block:
+            - name: Frage VM Anzahl
+              ansible.builtin.pause:
+                prompt: "[Basis] Anzahl der VMs? [1]"
+                echo: yes
+              register: vm_count_prompt
+
+            - name: Setze VM Count
+              ansible.builtin.set_fact:
+                vm_count: "{{ vm_count_prompt.user_input | default('1', true) | int }}"
+
+        # --- DESKTOP AUSWAHL ---
+        - name: Frage nach Desktop-Umgebung
+          ansible.builtin.pause:
+            prompt: "[Desktop] Desktop-Umgebung? (0=Keine, 1=XFCE, 2=GNOME, 3=KDE) [0]"
+            echo: yes
+          register: desktop_choice_input
+
+        - name: Setze Desktop-Wahl
+          ansible.builtin.set_fact:
+            desktop_choice: "{{ desktop_choice_input.user_input | default('0', true) }}"
+            desktop_env: "{{ {'0': 'none', '1': 'xfce', '2': 'gnome', '3': 'kde'}[desktop_choice_input.user_input | default('0', true)] | default('none') }}"
+
+        # --- VS CODE SERVER ---
+        - name: Frage nach VS Code Server
+          ansible.builtin.pause:
+            prompt: "[Modul] VS Code Server? (yes/no) [no]"
+            echo: yes
+          register: vscode_input
+
+        - name: Setze VS Code
+          ansible.builtin.set_fact:
+            install_vscode: "{{ vscode_input.user_input | default('no', true) }}"
+
+        # --- JUPYTER LAB ---
+        - name: Frage nach JupyterLab
+          ansible.builtin.pause:
+            prompt: "[Modul] JupyterLab (Data Science)? (yes/no) [no]"
+            echo: yes
+          register: jupyter_input
+
+        - name: Setze Jupyter
+          ansible.builtin.set_fact:
+            install_jupyter: "{{ jupyter_input.user_input | default('no', true) }}"
+
+        # --- DOCKER ---
+        - name: Frage nach Docker
+          ansible.builtin.pause:
+            prompt: "[Modul] Docker installieren? (yes/no) [no]"
+            echo: yes
+          register: docker_input
+
+        - name: Setze Docker
+          ansible.builtin.set_fact:
+            install_docker: "{{ docker_input.user_input | default('no', true) }}"
+
+        # --- COMPOSE SERVICES (nur wenn Docker aktiv) ---
+        - name: Lade Service-Katalog fuer Prompt
+          ansible.builtin.include_vars:
+            file: roles/docker/vars/services.yml
+          when: install_docker | bool
+
+        - name: Service-Auswahl Prompt
+          when: install_docker | bool
+          block:
+            - name: Zeige verfuegbare Services
+              ansible.builtin.debug:
+                msg: >-
+                  Verfuegbare Compose Services:
+                  {% for svc in docker_services | rejectattr('always', 'equalto', true) | list %}
+                  {{ loop.index }}) {{ svc.name }}{% if svc.default %} [Standard]{% endif %}
+                  {% endfor %}
+
+            - name: Frage nach Compose Services
+              ansible.builtin.pause:
+                prompt: >-
+                  [Docker] Welche Services installieren?
+                  (Komma-getrennte Nummern, 'all' fuer alle, 'default' fuer Standard, 'none' fuer keine) [default]
+                echo: yes
+              register: services_input
+
+            - name: Ermittle waehlbare Services
+              ansible.builtin.set_fact:
+                selectable_services: "{{ docker_services | rejectattr('always', 'equalto', true) | list }}"
+
+            - name: Berechne ausgewaehlte Service-IDs
+              ansible.builtin.set_fact:
+                raw_selected: >-
+                  {% set input = services_input.user_input | default('default', true) | trim | lower %}
+                  {% if input == 'none' %}
+                  {{ [] | to_json }}
+                  {% elif input == 'all' %}
+                  {{ selectable_services | map(attribute='id') | list | to_json }}
+                  {% elif input == '' or input == 'default' %}
+                  {{ selectable_services | selectattr('default', 'equalto', true) | map(attribute='id') | list | to_json }}
+                  {% else %}
+                  {% set nums = input.split(',') | map('trim') | map('int', default=0) | list %}
+                  {% set result = [] %}
+                  {% for n in nums %}
+                  {% if n > 0 and n <= selectable_services | length %}
+                  {% set _ = result.append(selectable_services[n-1].id) %}
+                  {% endif %}
+                  {% endfor %}
+                  {{ result | to_json }}
+                  {% endif %}
+
+            - name: Parse raw_selected als echte Liste
+              ansible.builtin.set_fact:
+                raw_selected: "{{ raw_selected | from_json }}"
+
+            - name: Loesche Abhaengigkeiten auf
+              ansible.builtin.set_fact:
+                selected_services: >-
+                  {% set selected = raw_selected if raw_selected is iterable and raw_selected is not string else [] %}
+                  {% set resolved = selected | list %}
+                  {% for svc in docker_services %}
+                  {% if svc.id in selected %}
+                  {% for dep in svc.requires | default([]) %}
+                  {% if dep not in resolved %}
+                  {% set _ = resolved.append(dep) %}
+                  {% endif %}
+                  {% endfor %}
+                  {% endif %}
+                  {% endfor %}
+                  {{ resolved | to_json }}
+
+            - name: Parse selected_services als echte Liste
+              ansible.builtin.set_fact:
+                selected_services: "{{ selected_services | from_json }}"
+
+            - name: Debug - Ausgewaehlte Services
+              ansible.builtin.debug:
+                msg: "Ausgewaehlte Services: {{ selected_services }}"
+
+        - name: Setze leere Service-Liste wenn kein Docker
+          ansible.builtin.set_fact:
+            selected_services: []
+          when: not (install_docker | bool)
+
+        # --- DEVCONTAINERS ---
+        - name: DevContainers Konfiguration
+          when: install_docker | bool
+          block:
+            - name: Frage nach DevContainers
+              ansible.builtin.pause:
+                prompt: >-
+                  [Docker] DevContainer-Verzeichnis angeben?
+                  Pfad zu einem lokalen Ordner, dessen Unterverzeichnisse als
+                  DevContainer-Projekte auf die VMs kopiert werden.
+                  'none' = keine DevContainers. [./devcontainers]
+                echo: yes
+              register: devcontainer_input
+
+            - name: Setze DevContainer Quellverzeichnis
+              ansible.builtin.set_fact:
+                devcontainer_source_dir: >-
+                  {% set input = devcontainer_input.user_input | default('', true) | trim %}
+                  {% if input == '' or input == './devcontainers' %}{{ playbook_dir }}/devcontainers{% elif input | lower == 'none' %}__none__{% else %}{{ input if input.startswith('/') else playbook_dir + '/' + input }}{% endif %}
+
+            - name: Bereinige DevContainer Quellverzeichnis
+              ansible.builtin.set_fact:
+                devcontainer_source_dir: "{{ devcontainer_source_dir | trim }}"
+
+            - name: Pruefe ob DevContainer-Verzeichnis existiert
+              ansible.builtin.stat:
+                path: "{{ devcontainer_source_dir }}"
+              register: devcontainer_dir_stat
+              when: devcontainer_source_dir != '__none__'
+
+            - name: Setze DevContainers Flag
+              ansible.builtin.set_fact:
+                install_devcontainers: "{{ devcontainer_source_dir != '__none__' and (devcontainer_dir_stat.stat.exists | default(false)) | bool }}"
+
+            - name: Warnung wenn DevContainer-Verzeichnis nicht existiert
+              ansible.builtin.debug:
+                msg: "WARNUNG: Verzeichnis '{{ devcontainer_source_dir }}' existiert nicht — DevContainers werden uebersprungen!"
+              when: devcontainer_source_dir != '__none__' and not (devcontainer_dir_stat.stat.exists | default(false))
+
+        - name: Setze DevContainers Defaults wenn kein Docker
+          ansible.builtin.set_fact:
+            devcontainer_source_dir: "__none__"
+            install_devcontainers: false
+          when: not (install_docker | bool)
+
+        # --- JAVA ---
+        - name: Frage nach Java Version
+          ansible.builtin.pause:
+            prompt: "[Java] Version? (1=v11, 2=v17, 3=v21) [3]"
+            echo: yes
+          register: java_input
+
+        - name: Setze Java Version
+          ansible.builtin.set_fact:
+            java_version: "{{ {'1': '11', '2': '17', '3': '21'}[java_input.user_input | default('3', true)] }}"
+
+        # --- ZIP UPLOAD ---
+        - name: Pruefe ob Standard-ZIP (Archive.zip) existiert
+          ansible.builtin.stat:
+            path: "{{ playbook_dir }}/Archive.zip"
+          register: default_zip_stat
+
+        - name: Frage nach ZIP Datei
+          ansible.builtin.pause:
+            prompt: "[ZIP Upload] Pfad zu einer ZIP-Datei die auf die VMs kopiert wird{{ ' [./Archive.zip]' if default_zip_stat.stat.exists else '' }} (Enter = {{ 'Archive.zip' if default_zip_stat.stat.exists else 'keine' }})"
+            echo: yes
+          register: zip_input
+
+        - name: Setze ZIP Pfad
+          ansible.builtin.set_fact:
+            zip_file_path: "{{ zip_input.user_input | default('', true) | trim if zip_input.user_input | default('', true) | trim | length > 0 else (playbook_dir + '/Archive.zip' if default_zip_stat.stat.exists else '') }}"
+
+        - name: Pruefe ob ZIP Datei existiert
+          ansible.builtin.stat:
+            path: "{{ zip_file_path }}"
+          register: zip_file_stat
+          when: zip_file_path | length > 0
+
+        - name: Setze ZIP Upload Flag
+          ansible.builtin.set_fact:
+            install_zipupload: "{{ zip_file_path | length > 0 and (zip_file_stat.stat.exists | default(false)) | bool }}"
+
+        - name: Warnung wenn ZIP Datei nicht existiert
+          ansible.builtin.debug:
+            msg: "WARNUNG: Datei '{{ zip_file_path }}' existiert nicht — ZIP Upload wird uebersprungen!"
+          when: zip_file_path | length > 0 and not (zip_file_stat.stat.exists | default(false))
+
+        # --- DEFAULTS FUER 1zu1 (nicht verfuegbare 1zuN Features) ---
+        - name: Setze 1zuN Defaults fuer 1zu1 Modus
+          ansible.builtin.set_fact:
+            install_k3s: "no"
+            install_che: "no"
+            install_k8s_dashboard: false
+
+        # --- ABHAENGIGKEITEN 1zu1 ---
+        - name: Erzwinge Docker fuer Jupyter
+          ansible.builtin.set_fact:
+            install_docker: "yes"
+          when: install_jupyter | bool
+
+        - name: Erzwinge Docker fuer DevContainers
+          ansible.builtin.set_fact:
+            install_docker: "yes"
+          when: install_devcontainers | default(false) | bool
+
+        - name: Setze Compose-Stacks Flag
+          ansible.builtin.set_fact:
+            deploy_compose_stacks: "{{ (selected_services | default([]) | length > 0) | bool }}"
+
+    # =================================================================
+    # MODUS 1zuN: CLUSTER
+    # =================================================================
+    - name: "1zuN Modus — Konfiguration"
+      when: deploy_mode == '2'
+      block:
+        # --- VM COUNT ---
+        - name: Frage nach VM Anzahl
+          ansible.builtin.pause:
+            prompt: "[Cluster] Anzahl der VMs? [3]"
+            echo: yes
+          register: vm_count_prompt
+
+        - name: Setze VM Count
+          ansible.builtin.set_fact:
+            vm_count: "{{ vm_count_prompt.user_input | default('3', true) | int }}"
+
+        # --- K3S ---
+        - name: Frage nach K3s
+          ansible.builtin.pause:
+            prompt: "[Cluster] K3s Cluster aufsetzen? (yes/no) [yes]"
+            echo: yes
+          register: k3s_input
+
+        - name: Setze K3s
+          ansible.builtin.set_fact:
+            install_k3s: "{{ k3s_input.user_input | default('yes', true) }}"
+
+        # --- K3s VM Minimum ---
+        - name: Erzwinge mind. 3 VMs fuer K3s
+          ansible.builtin.set_fact:
+            vm_count: 3
+          when: (install_k3s | bool) and (vm_count | int < 3)
+
+        - name: Info ueber K3s VM Korrektur
+          ansible.builtin.debug:
+            msg: "K3s benoetigt mind. 3 VMs. Anzahl wurde auf 3 korrigiert."
+          when: (install_k3s | bool) and (vm_count | int < 3)
+
+        # --- ECLIPSE CHE ---
+        - name: Frage nach Eclipse CHE
+          ansible.builtin.pause:
+            prompt: "[Cluster] Eclipse CHE installieren? (yes/no) [no]"
+            echo: yes
+          register: che_input
+
+        - name: Setze CHE
+          ansible.builtin.set_fact:
+            install_che: "{{ che_input.user_input | default('no', true) }}"
+
+        - name: CHE erfordert K3s
+          ansible.builtin.set_fact:
+            install_k3s: "yes"
+          when: install_che | bool
+
+        # --- KUBERNETES DASHBOARD ---
+        - name: Frage nach Kubernetes Dashboard
+          ansible.builtin.pause:
+            prompt: "[Cluster] Kubernetes Dashboard installieren? (yes/no) [yes]"
+            echo: yes
+          register: k8s_dashboard_input
+          when: install_k3s | bool
+
+        - name: Setze Dashboard Flag
+          ansible.builtin.set_fact:
+            install_k8s_dashboard: "{{ k8s_dashboard_input.user_input | default('yes', true) | bool }}"
+          when: install_k3s | bool
+
+        - name: Setze Dashboard Default wenn kein K3s
+          ansible.builtin.set_fact:
+            install_k8s_dashboard: false
+          when: not (install_k3s | bool)
+
+        # --- DEFAULTS FUER 1zuN (nicht verfuegbare 1zu1 Features) ---
+        - name: Setze 1zu1 Defaults fuer 1zuN Modus
+          ansible.builtin.set_fact:
+            student_mode: "0"
+            students_list: []
+            desktop_env: "none"
+            desktop_choice: "0"
+            install_vscode: "no"
+            install_jupyter: "no"
+            java_version: "none"
+            install_devcontainers: false
+            devcontainer_source_dir: "__none__"
+            selected_services: []
+            zip_file_path: ""
+            install_zipupload: false
+            # K3s nutzt eigenes containerd — kein Docker noetig
+            install_docker: "no"
+            deploy_compose_stacks: false
+
+    # =================================================================
+    # STUDENT INFORMATIONEN AUFBEREITEN
+    # =================================================================
+    - name: Berechne Student-Benutzernamen
+      ansible.builtin.set_fact:
+        students_info: "{{ students_info | default([]) + [{'vorname': item.vorname, 'nachname': item.nachname, 'kurs': item.kurs, 'username': ((item.nachname[:2] + item.vorname[:2] + (item.kurs if student_mode == '2' else 'LAB')) | lower), 'password': lookup('password', '/dev/null length=16 chars=ascii_letters,digits')}] }}"
+      loop: "{{ students_list | default([]) }}"
+      when: student_mode | default('0') in ['1', '2']
+
+    - name: Speichere Student Config
+      ansible.builtin.set_fact:
+        student_mode: "{{ student_mode | default('0') }}"
+        students_info: "{{ students_info | default([]) }}"
+
+    # =================================================================
+    # DEBUG ZUSAMMENFASSUNG
+    # =================================================================
+    - name: Zeige Konfigurationszusammenfassung
+      ansible.builtin.debug:
+        msg:
+          - "========================================="
+          - "  DEPLOYMENT KONFIGURATION"
+          - "========================================="
+          - "Modus:           {{ '1zu1 (Einzelne VMs)' if deploy_mode == '1' else '1zuN (Cluster)' }}"
+          - "VMs:             {{ vm_count }}"
+          - "Prefix:          {{ vm_prefix }}"
+          - "OS:              Ubuntu {{ '24.04' if os_choice == '1' else '26.04 (nutzt 24.04)' }}"
+          - "Flavor:          {{ {'1': 'Small', '2': 'Medium', '3': 'Large'}[flavor_choice] }}"
+          - "Disk:            {{ volume_size_gb }} GB"
+          - "Java:            {{ java_version if java_version != 'none' else 'Nein (1zuN Modus)' }}"
+          - "Student-Modus:   {{ {'0': 'Keine', '1': 'Generisch', '2': 'CSV'}[student_mode | default('0')] }}"
+          - "Desktop:         {{ desktop_env | default('none') }}"
+          - "Docker:          {{ install_docker | default('no') }}"
+          - "Compose-Stacks:  {{ deploy_compose_stacks | default(false) }}"
+          - "Services:        {{ selected_services | default([]) | join(', ') if selected_services | default([]) | length > 0 else 'Keine' }}"
+          - "DevContainers:   {{ devcontainer_source_dir if install_devcontainers | default(false) | bool else 'Keine' }}"
+          - "ZIP Upload:      {{ zip_file_path if install_zipupload | default(false) | bool else 'Keine' }}"
+          - "VS Code:         {{ install_vscode | default('no') }}"
+          - "Jupyter:         {{ install_jupyter | default('no') }}"
+          - "K3s:             {{ install_k3s | default('no') }}"
+          - "K8s Dashboard:   {{ install_k8s_dashboard | default(false) }}"
+          - "CHE:             {{ install_che | default('no') }}"
+          - "Root-Passwort:   {{ root_password }}"
+          - "========================================="
 
   roles:
     - role: infrastructure
@@ -200,10 +578,8 @@
         vm_name_prefix: "{{ prompt_vm_prefix }}"
         vm_flavor: >-
           {{ flavor_small if flavor_choice == '1' else flavor_medium if flavor_choice == '2' else flavor_large }}
-        vm_image: >-
-          {{ 'Rocky 9.4' if os_choice == '1' else 'Ubuntu 24.04 2025-01' }}
-        vm_user: >-
-          {{ 'rocky' if os_choice == '1' else 'ubuntu' }}
+        vm_image: "Ubuntu 24.04 2025-01"
+        vm_user: "ubuntu"
         vm_volume_size: "{{ volume_size_gb }}"
 
 # -----------------------------------------------------------------------
@@ -212,42 +588,52 @@
 - name: Server Konfiguration
   hosts: new_nodes
   become: true
-  gather_facts: true 
+  gather_facts: true
 
   roles:
+    # --- IMMER ---
     - role: common
-      vars:
-        java_version: "{{ hostvars['localhost']['java_version'] }}"
 
+    # --- DOCKER (1zu1 mit Docker) ---
     - role: docker
-      when: hostvars['localhost']['install_docker'] | bool or hostvars['localhost']['install_k3s'] | bool or hostvars['localhost']['install_jupyter'] | bool
+      when: >-
+        hostvars['localhost']['install_docker'] | default(false) | bool or
+        hostvars['localhost']['install_jupyter'] | default(false) | bool
 
-    - role: jupyter
-      when: hostvars['localhost']['install_jupyter'] | bool
+    # --- STUDENTEN (nur 1zu1, Modi 1+2) ---
+    - role: students
+      when: hostvars['localhost']['student_mode'] | default('0') in ['1', '2']
 
-    - role: vscode
-      when: hostvars['localhost']['install_vscode'] | bool
-
+    # --- DESKTOP (nur 1zu1) ---
     - role: desktop
-      when: hostvars['localhost']['desktop_env'] != 'none'
-    
-    - role: database
-      when: hostvars['localhost']['install_database'] | bool
+      when: hostvars['localhost']['desktop_env'] | default('none') != 'none'
 
-    - role: gitea
-      when: hostvars['localhost']['install_gitea'] | bool
+    # --- VS CODE SERVER (nur 1zu1) ---
+    - role: vscode
+      when: hostvars['localhost']['install_vscode'] | default(false) | bool
 
-    - role: keycloak
-      when: hostvars['localhost']['install_keycloak'] | bool
+    # --- JUPYTER LAB (nur 1zu1) ---
+    - role: jupyter
+      when: hostvars['localhost']['install_jupyter'] | default(false) | bool
 
-    - role: mattermost
-      when: hostvars['localhost']['install_mattermost'] | bool
+    # --- DEVCONTAINERS (nur 1zu1, wenn Profile gewaehlt) ---
+    - role: devcontainers
+      when: hostvars['localhost']['install_devcontainers'] | default(false) | bool
 
+    # --- ZIP UPLOAD (nur 1zu1) ---
+    - role: zipupload
+      when: hostvars['localhost']['install_zipupload'] | default(false) | bool
+
+    # --- K3S CLUSTER (nur 1zuN) ---
     - role: k3s
-      when: hostvars['localhost']['install_k3s'] | bool
+      when: hostvars['localhost']['install_k3s'] | default(false) | bool
+
+    # --- ECLIPSE CHE (nur 1zuN, erfordert K3s) ---
+    - role: che
+      when: hostvars['localhost']['install_che'] | default(false) | bool
 
 # -----------------------------------------------------------------------
-# PLAY 3: Abschlussbericht & Datei erstellen
+# PLAY 3: Abschlussbericht & Dateien erstellen
 # -----------------------------------------------------------------------
 - name: Zusammenfassung
   hosts: localhost
@@ -256,7 +642,7 @@
   tasks:
     - name: Info im Terminal anzeigen
       debug:
-        msg: 
+        msg:
           - "=================================================="
           - " FERTIG! Siehe 'created_vms_info.txt' fuer Details"
           - "=================================================="
@@ -271,7 +657,7 @@
           {% endfor %}
       when: groups['new_nodes'] is defined
 
-    # DATEI 2: Detailbericht (Formatierung gefixt)
+    # DATEI 2: Detailbericht
     - name: Speichere Detail-Info (created_vms_info.txt)
       copy:
         dest: "created_vms_info.txt"
@@ -279,9 +665,15 @@
           ================================================================================
           DHBW CLOUD LAB - DEPLOYMENT INFO
           Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
+          Modus: {{ '1zu1 (Einzelne VMs)' if deploy_mode == '1' else '1zuN (Cluster)' }}
+          ================================================================================
+
+          [ZUGANGSDATEN]
+          Root-Passwort (alle VMs): {{ root_password }}
+
           ================================================================================
           [VM UEBERSICHT]
-          {% if hostvars['localhost']['install_k3s']|bool %}
+          {% if hostvars['localhost']['install_k3s'] | default(false) | bool %}
           {{ 'NAME'.ljust(30) }} | {{ 'IP ADRESSE'.ljust(15) }} | {{ 'USER'.ljust(10) }} | ROLLE (K3s)
           {{ '-' * 30 }} | {{ '-' * 15 }} | {{ '-' * 10 }} | {{ '-' * 12 }}
           {% for host in groups['new_nodes'] | default([]) %}
@@ -296,7 +688,7 @@
           {% endif %}
 
           ================================================================================
-          [SSH VERBINDUNG] (Copy & Paste)
+          [SSH VERBINDUNG]
 
           {% for host in groups['new_nodes'] | default([]) %}
           {{ hostvars[host]['openstack_name'].ljust(30) }}: ssh {{ hostvars[host]['ansible_user'] }}@{{ host }}
@@ -306,97 +698,100 @@
           [DIENSTE & ZUGANG]
 
           {{ 'SERVICE'.ljust(20) }} | {{ 'ADRESSE / URL'.ljust(40) }} | LOGIN / INFO
-          {{ '-' * 20 }} | {{ '-' * 40 }} | {{ '-' * 15 }}
-          {% if hostvars['localhost']['install_vscode'] | bool %}
-          {{ 'VS Code'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8080').ljust(40) }} | Pass: {{ hostvars['localhost']['vscode_pass'] }}
+          {{ '-' * 20 }} | {{ '-' * 40 }} | {{ '-' * 30 }}
+          {% if hostvars['localhost']['install_docker'] | default(false) | bool %}
+          {{ 'Portainer'.ljust(20) }} | {{ ('https://' + groups['new_nodes'][0] + ':9443').ljust(40) }} | User: admin / {{ root_password }}
           {% endif %}
-          {% if hostvars['localhost']['install_jupyter'] | bool %}
-          {{ 'Jupyter Lab'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8888').ljust(40) }} | Token: {{ hostvars['localhost']['jupyter_pass'] }}
+          {% if hostvars['localhost']['install_vscode'] | default(false) | bool %}
+          {{ 'VS Code'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8080').ljust(40) }} | Pass: {{ hostvars['localhost']['vscode_pass'] | default('dhbw-code') }}
           {% endif %}
-          {% if hostvars['localhost']['desktop_env'] != 'none' %}
-          {{ 'Desktop (noVNC)'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':6080/vnc.html').ljust(40) }} | Pass: dhbw2025
+          {% if hostvars['localhost']['install_jupyter'] | default(false) | bool %}
+          {{ 'Jupyter Lab'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8888').ljust(40) }} | Token: {{ hostvars['localhost']['jupyter_pass'] | default('dhbw-code') }}
           {% endif %}
-          {% if hostvars['localhost']['install_gitea'] | bool %}
+          {% if hostvars['localhost']['desktop_env'] | default('none') != 'none' %}
+          {{ 'Desktop (noVNC)'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':6080/vnc.html').ljust(40) }} | {{ hostvars['localhost']['desktop_env'] | upper }}
+          {% endif %}
+          {% if hostvars['localhost']['deploy_compose_stacks'] | default(false) | bool %}
+          {% if 'postgres' in hostvars['localhost']['selected_services'] | default([]) %}
+          {{ 'PostgreSQL'.ljust(20) }} | {{ (groups['new_nodes'][0] + ':5432').ljust(40) }} | User: postgres
+          {% endif %}
+          {% if 'gitea' in hostvars['localhost']['selected_services'] | default([]) %}
           {{ 'Gitea'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':3000').ljust(40) }} | Erster User = Admin
           {% endif %}
-          {% if hostvars['localhost']['install_keycloak'] | bool %}
-          {{ 'Keycloak'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8081').ljust(40) }} | User: admin / admin
+          {% if 'keycloak' in hostvars['localhost']['selected_services'] | default([]) %}
+          {{ 'Keycloak'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8081').ljust(40) }} | User: {{ hostvars['localhost']['keycloak_admin_user'] }} / {{ hostvars['localhost']['keycloak_admin_password'] }}
           {% endif %}
-          {% if hostvars['localhost']['install_mattermost'] | bool %}
-          {{ 'Mattermost'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8065').ljust(40) }} | User: Erster Login = Admin
+          {% if 'mattermost' in hostvars['localhost']['selected_services'] | default([]) %}
+          {{ 'Mattermost'.ljust(20) }} | {{ ('http://' + groups['new_nodes'][0] + ':8065').ljust(40) }} | Erster Login = Admin
           {% endif %}
-          {% if hostvars['localhost']['install_k3s'] | bool %}
+          {% endif %}
+          {% if hostvars['localhost']['install_k3s'] | default(false) | bool %}
           {{ 'Kubernetes API'.ljust(20) }} | {{ ('https://' + groups['new_nodes'][0] + ':6443').ljust(40) }} | via Kubeconfig
+          {% endif %}
+          {% if hostvars['localhost']['install_k8s_dashboard'] | default(false) | bool %}
+          {{ 'K8s Dashboard'.ljust(20) }} | {{ ('https://' + groups['new_nodes'][0] + ':30080').ljust(40) }} | Token: siehe kubeconfig_dhbw
           {% endif %}
 
           ================================================================================
           [WIKI & DOKUMENTATION]
 
           1. ALLGEMEINE INFOS
-             * Linux User: {{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}
-             * Passwort:   {{ hostvars['localhost']['system_password'] }}
-               (Dieses Passwort gilt fuer 'sudo' Befehle im Terminal und
-                um den Bildschirmschoner im Desktop zu entsperren).
+             * Linux User:   {{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}
+             * Root-Passwort: {{ root_password }}
+               (Dieses Passwort gilt fuer 'sudo', SSH als root, und den Lockscreen.)
+          {% if hostvars['localhost']['java_version'] != 'none' %}
+             * Java Version:  {{ hostvars['localhost']['java_version'] }}
+          {% endif %}
 
-          {% if hostvars['localhost']['install_docker'] | bool %}
+          {% if hostvars['localhost']['install_docker'] | default(false) | bool %}
           2. DOCKER
              * Berechtigung: Der User ist bereits in der Gruppe 'docker'.
              * Befehle:      Es ist KEIN 'sudo' vor docker Befehlen noetig.
              * Testen:       docker run hello-world
-             * Prozessliste: docker ps
-             * Aufraeumen:   docker system prune -a
-          
+             * Portainer:    Docker Management UI unter https://<IP>:9443
+                             Admin-Login: admin / {{ root_password }}
+          {% if hostvars['localhost']['student_mode'] | default('0') in ['1', '2'] %}
+                             Student-Accounts werden automatisch angelegt.
           {% endif %}
-          {% if hostvars['localhost']['install_vscode'] | bool %}
+          {% if hostvars['localhost']['deploy_compose_stacks'] | default(false) | bool %}
+             * Compose:      Stacks liegen unter /opt/docker-stacks/ (oder ~/docker-stacks/ bei Studenten)
+             * Services:     {{ hostvars['localhost']['selected_services'] | default([]) | join(', ') }}
+          {% endif %}
+
+          {% endif %}
+          {% if hostvars['localhost']['install_vscode'] | default(false) | bool %}
           3. VS CODE SERVER
              * Nutzung:      Programmieren direkt im Browser.
              * Terminal:     Oeffnen mit 'Strg + oe' (oder Terminal -> New Terminal).
-             * Speicherort:  Dateien liegen in /home/{{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}/workspace
-             * Extensions:   Vorinstalliert sind Python, Java, Docker, GitLens.
-          
+             * Extensions:   Java Pack, Python, Docker, YAML, GitLens, Dev Containers.
+
           {% endif %}
-          {% if hostvars['localhost']['install_jupyter'] | bool %}
+          {% if hostvars['localhost']['install_jupyter'] | default(false) | bool %}
           4. JUPYTER LAB
              * Nutzung:      Interaktive Notebooks (.ipynb) erstellen.
              * Umgebung:     Enthaelt Python, Pandas, NumPy, SciPy, Matplotlib.
-             * Persistenz:   Speichere Notebooks im Ordner 'work' (links im Menue),
-                             damit sie auf der VM unter ~/jupyter_data landen.
-          
+
           {% endif %}
-          {% if hostvars['localhost']['desktop_env'] != 'none' %}
+          {% if hostvars['localhost']['desktop_env'] | default('none') != 'none' %}
           5. REMOTE DESKTOP ({{ hostvars['localhost']['desktop_env'] | upper }})
              * Zugriff:      Ueber den Browser (noVNC). Kein VNC-Client noetig.
              * Zwischenablage: Oeffne das Menue am linken Rand fuer Copy & Paste.
              * Browser:      Firefox ist vorinstalliert (Native Version, stabil).
              * IDEs:         IntelliJ IDEA und VS Code sind im Startmenue.
-          
+             * Extensions:   Java Pack, Python, Docker, YAML, GitLens, Dev Containers.
+
           {% endif %}
-          {% if hostvars['localhost']['install_gitea'] | bool %}
-          6. GITEA (Git Server)
-             * Admin:        Der erste Benutzer, der sich registriert, wird Admin.
-             * Datenbank:    Laeuft im Hintergrund (PostgreSQL).
-             * Repo URL:     http://<IP>:3000/<user>/<repo>.git
-             * Migration:    Du kannst Repos von GitHub importieren.
-          
+          {% if hostvars['localhost']['install_devcontainers'] | default(false) | bool %}
+          6. DEVCONTAINERS
+             * Quelle:       {{ hostvars['localhost']['devcontainer_source_dir'] }}
+             * Verzeichnis:  ~/devcontainers/<projekt>/
+             * Nutzung:      Ordner in VS Code oeffnen -> "Reopen in Container"
+             * Hinweis:      Beim ersten Start wird das Container-Image heruntergeladen.
+
           {% endif %}
-          {% if hostvars['localhost']['install_keycloak'] | bool %}
-          7. KEYCLOAK (Identity Management)
-             * Admin Console: http://{{ groups['new_nodes'][0] }}:8081/admin
-             * Login:         admin / admin
-             * Hinweis:       Laeuft im Dev-Mode, SSL-Zwang ist deaktiviert.
-             * Nutzung:       Kann als OIDC Provider fuer eigene Apps dienen.
-          
-          {% endif %}
-          {% if hostvars['localhost']['install_mattermost'] | bool %}
-          8. MATTERMOST (Team Chat)
-             * URL:          http://{{ groups['new_nodes'][0] }}:8065
-             * Admin:        Erstelle den ersten Account und ein Team.
-             * Architektur:  App läuft im Docker, DB läuft nativ (PostgreSQL).
-             * CLI Befehle:  cd /opt/mattermost && sudo docker compose exec mattermost mmctl ...
-          
-          {% endif %}
-          {% if hostvars['localhost']['install_k3s'] | bool %}
-          9. KUBERNETES CLUSTER (K3s)
+          {% if hostvars['localhost']['install_k3s'] | default(false) | bool %}
+          6. KUBERNETES CLUSTER (K3s)
+             * Runtime:       containerd (eingebettet in K3s, kein Docker noetig)
              * Struktur:      1 Master (Control Plane), {{ hostvars['localhost']['vm_count']|int - 1 }} Worker Nodes.
              * Zugriff (Lokal):
                1. Oeffne ein Terminal in diesem Ordner.
@@ -405,7 +800,91 @@
              * Zugriff (Auf VM):
                1. SSH auf den Master: ssh {{ hostvars[groups['new_nodes'][0]]['ansible_user'] }}@{{ groups['new_nodes'][0] }}
                2. Befehl: sudo kubectl get pods -A
-          
+          {% if hostvars['localhost']['install_k8s_dashboard'] | default(false) | bool %}
+             * Dashboard:     https://{{ groups['new_nodes'][0] }}:30080
+               Login-Token:   sudo kubectl -n kubernetes-dashboard create token admin-user
+          {% endif %}
+
           {% endif %}
           ================================================================================
       when: groups['new_nodes'] is defined
+
+    # DATEI 3: Student Info
+    - name: Speichere Student-Login-Info (created_vms_students.txt)
+      ansible.builtin.copy:
+        dest: "created_vms_students.txt"
+        content: |
+          ================================================================================
+          DHBW CLOUD LAB - STUDENT LOGIN INFORMATIONEN
+          Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
+          ================================================================================
+
+          {% set vm_list = groups['new_nodes'] | default([]) %}
+          {% for vm_index in range(vm_list | length) %}
+          {% set host = vm_list[vm_index] %}
+          {% set student = hostvars['localhost']['students_info'][vm_index] %}
+
+          ================================================================================
+          STUDENT: {{ student.vorname }} {{ student.nachname }} ({{ student.kurs }})
+          ================================================================================
+
+          VM NAME:         {{ hostvars[host]['openstack_name'] }}
+          USERNAME:        {{ student.username }}
+          PASSWORT:        {{ student.password }}
+
+          ================================================================================
+          [SSH ZUGANG]
+
+          ssh {{ student.username }}@{{ host }}
+
+          ================================================================================
+          {% if hostvars['localhost']['install_vscode'] | default(false) | bool or
+                hostvars['localhost']['install_jupyter'] | default(false) | bool or
+                hostvars['localhost']['desktop_env'] | default('none') != 'none' %}
+          [WEB DIENSTE]
+
+          {% if hostvars['localhost']['install_vscode'] | default(false) | bool %}
+          VS CODE SERVER:
+          URL:             http://{{ host }}:8080
+          Passwort:        {{ hostvars['localhost']['vscode_pass'] | default('dhbw-code') }}
+
+          {% endif %}
+          {% if hostvars['localhost']['install_jupyter'] | default(false) | bool %}
+          JUPYTER LAB:
+          URL:             http://{{ host }}:8888
+          Token:           {{ hostvars['localhost']['jupyter_pass'] | default('dhbw-code') }}
+
+          {% endif %}
+          {% if hostvars['localhost']['desktop_env'] | default('none') != 'none' %}
+          DESKTOP ({{ hostvars['localhost']['desktop_env'] | upper }}):
+          URL:             http://{{ host }}:6080/vnc.html
+          Passwort:        {{ student.password }}
+
+          {% endif %}
+          {% if hostvars['localhost']['install_docker'] | default(false) | bool %}
+          PORTAINER (Docker Management):
+          URL:             https://{{ host }}:9443
+          Login:           admin / {{ root_password }}
+
+          {% endif %}
+          {% endif %}
+          [TOOLS]
+
+          {% if hostvars['localhost']['java_version'] != 'none' %}* Python, Java {{ hostvars['localhost']['java_version'] }}, Git: Vorinstalliert{% else %}* Python, Git: Vorinstalliert{% endif %}
+          {% if hostvars['localhost']['install_docker'] | default(false) | bool %}
+          * Docker: Konfiguriert (kein sudo noetig, neuer SSH Login erforderlich)
+          {% endif %}
+
+          ================================================================================
+
+          {% endfor %}
+
+          ================================================================================
+          [ALLGEMEINE HINWEISE]
+
+          * Alle Passwoerter wurden zufaellig generiert.
+          * Root-Passwort (alle VMs): {{ root_password }}
+          * Docker ist bereits konfiguriert (keine Admin-Rechte erforderlich).
+
+          ================================================================================
+      when: hostvars['localhost']['student_mode'] | default('0') in ['1', '2']

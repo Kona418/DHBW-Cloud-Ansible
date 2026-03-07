@@ -1,0 +1,5 @@
+---
+# Eclipse CHE Variablen
+# TODO: Konfiguration ergänzen wenn Implementierung erfolgt
+che_version: "latest"
+che_namespace: "eclipse-che"

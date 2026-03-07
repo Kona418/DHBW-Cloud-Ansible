@@ -1,0 +1,65 @@
+---
+# roles/zipupload/tasks/main.yml
+# Kopiert eine ZIP-Datei auf die VM und entpackt sie in die Home-Verzeichnisse.
+
+- name: ZIP Upload - Erstelle temporaeres Verzeichnis
+  ansible.builtin.file:
+    path: /tmp/zipupload
+    state: directory
+    mode: '0755'
+
+- name: ZIP Upload - Kopiere ZIP auf die VM
+  ansible.builtin.copy:
+    src: "{{ hostvars['localhost']['zip_file_path'] }}"
+    dest: "/tmp/zipupload/upload.zip"
+    mode: '0644'
+
+- name: ZIP Upload - Installiere unzip
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+    update_cache: yes
+
+# --- Entpacke fuer den zugeordneten Studenten dieser VM ---
+- name: ZIP Upload - Erstelle Upload Verzeichnis fuer Student
+  ansible.builtin.file:
+    path: "/home/{{ current_student.username }}/upload"
+    state: directory
+    owner: "{{ current_student.username }}"
+    group: "{{ current_student.username }}"
+    mode: '0755'
+  when: current_student is defined
+
+- name: ZIP Upload - Entpacke in Student Upload Verzeichnis
+  ansible.builtin.unarchive:
+    src: "/tmp/zipupload/upload.zip"
+    dest: "/home/{{ current_student.username }}/upload/"
+    remote_src: yes
+    owner: "{{ current_student.username }}"
+    group: "{{ current_student.username }}"
+  when: current_student is defined
+  failed_when: false
+
+# --- Entpacke fuer Admin (ansible_user) ---
+- name: ZIP Upload - Erstelle Upload Verzeichnis fuer Admin
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/upload"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: ZIP Upload - Entpacke in Admin Home
+  ansible.builtin.unarchive:
+    src: "/tmp/zipupload/upload.zip"
+    dest: "/home/{{ ansible_user }}/upload/"
+    remote_src: yes
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+  failed_when: false
+
+# --- Aufraeumen ---
+- name: ZIP Upload - Raeume temporaere Dateien auf
+  ansible.builtin.file:
+    path: /tmp/zipupload
+    state: absent

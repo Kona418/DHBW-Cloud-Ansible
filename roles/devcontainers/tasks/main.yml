@@ -1,0 +1,62 @@
+---
+# =============================================================================
+# DEVCONTAINERS ROLE — Kopiert DevContainer-Verzeichnisse auf die VM
+# =============================================================================
+# Der Dozent gibt einen lokalen Ordner an (z.B. ./devcontainers/).
+# Jedes Unterverzeichnis darin wird als DevContainer-Projekt auf die VM
+# kopiert nach ~/devcontainers/<projektname>/.
+# Jedes Projekt sollte ein .devcontainer/ Verzeichnis mit devcontainer.json
+# enthalten.
+# =============================================================================
+
+- name: Setze DevContainer-Benutzer
+  ansible.builtin.set_fact:
+    devcontainer_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+
+- name: Setze DevContainer Home
+  ansible.builtin.set_fact:
+    devcontainer_home: "/home/{{ devcontainer_user }}"
+
+- name: Finde DevContainer-Projekte im lokalen Verzeichnis
+  ansible.builtin.find:
+    paths: "{{ hostvars['localhost']['devcontainer_source_dir'] }}"
+    file_type: directory
+    recurse: no
+  delegate_to: localhost
+  become: false
+  register: devcontainer_projects_found
+
+- name: Setze Liste der DevContainer-Projektnamen
+  ansible.builtin.set_fact:
+    devcontainer_project_names: "{{ devcontainer_projects_found.files | map(attribute='path') | map('basename') | list }}"
+
+- name: Debug — Gefundene DevContainer-Projekte
+  ansible.builtin.debug:
+    msg: "Kopiere DevContainer-Projekte: {{ devcontainer_project_names | join(', ') }}"
+
+- name: Erstelle DevContainer Basis-Verzeichnis
+  ansible.builtin.file:
+    path: "{{ devcontainer_home }}/devcontainers"
+    state: directory
+    owner: "{{ devcontainer_user }}"
+    group: "{{ devcontainer_user }}"
+    mode: '0755'
+
+- name: Kopiere DevContainer-Projekte auf die VM
+  ansible.posix.synchronize:
+    src: "{{ hostvars['localhost']['devcontainer_source_dir'] }}/{{ item }}/"
+    dest: "{{ devcontainer_home }}/devcontainers/{{ item }}/"
+    recursive: yes
+    delete: no
+  loop: "{{ devcontainer_project_names }}"
+  when: devcontainer_project_names | length > 0
+
+- name: Setze Besitzer fuer DevContainer-Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ devcontainer_home }}/devcontainers/{{ item }}"
+    state: directory
+    owner: "{{ devcontainer_user }}"
+    group: "{{ devcontainer_user }}"
+    recurse: yes
+  loop: "{{ devcontainer_project_names }}"
+  when: devcontainer_project_names | length > 0

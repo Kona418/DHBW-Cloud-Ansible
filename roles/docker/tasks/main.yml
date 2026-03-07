@@ -1,6 +1,48 @@
 ---
-- name: Docker Installation (OS-spezifisch)
-  include_tasks: "{{ ansible_os_family }}.yml"
+# =============================================================================
+# DOCKER ROLE — Docker Engine Install + Compose Stack Orchestrator (Ubuntu-only)
+# =============================================================================
+
+# --- 0. SERVICE-KATALOG LADEN ---
+
+- name: Lade Service-Katalog
+  ansible.builtin.include_vars:
+    file: services.yml
+
+# --- 1. DOCKER ENGINE INSTALLATION ---
+
+- name: Installiere Docker Abhängigkeiten
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: yes
+
+- name: Füge Docker GPG Key hinzu
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: '0644'
+    force: true
+
+- name: Füge Docker Repository hinzu
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    state: present
+    filename: docker
+
+- name: Installiere Docker Engine & Compose
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: yes
 
 - name: Stelle sicher, dass Docker läuft und aktiviert ist
   ansible.builtin.service:
@@ -13,3 +55,134 @@
     name: "{{ ansible_user }}"
     groups: docker
     append: yes
+
+# --- 2. PORTAINER (IMMER wenn Docker installiert) ---
+# Portainer wird immer deployed — unabhaengig vom Modus (1zu1/1zuN).
+
+- name: Portainer Deployment
+  block:
+    - name: Ermittle Portainer User
+      ansible.builtin.set_fact:
+        portainer_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+        portainer_dir: "{{ '/home/' + hostvars[inventory_hostname]['current_student_user'] + '/docker-stacks/portainer' if hostvars[inventory_hostname]['current_student_user'] is defined else '/opt/docker-stacks/portainer' }}"
+
+    - name: Erstelle Docker Netzwerk 'app-network'
+      community.docker.docker_network:
+        name: app-network
+        state: present
+
+    - name: Erstelle Portainer Verzeichnis
+      ansible.builtin.file:
+        path: "{{ portainer_dir }}"
+        state: directory
+        owner: "{{ portainer_user }}"
+        group: "{{ portainer_user }}"
+        mode: '0755'
+
+    - name: Rendere Portainer Compose Template
+      ansible.builtin.template:
+        src: "compose/00-portainer.yml.j2"
+        dest: "{{ portainer_dir }}/docker-compose.yml"
+        owner: "{{ portainer_user }}"
+        group: "{{ portainer_user }}"
+        mode: '0644'
+
+    - name: Starte Portainer
+      ansible.builtin.command:
+        cmd: docker compose up -d
+        chdir: "{{ portainer_dir }}"
+      register: portainer_start
+      changed_when: "'Started' in portainer_start.stderr or 'Created' in portainer_start.stderr"
+
+    - name: Warte auf Portainer API (Port 9000)
+      ansible.builtin.wait_for:
+        port: 9000
+        delay: 3
+        timeout: 60
+
+    - name: Erstelle Portainer Admin Account automatisch
+      ansible.builtin.uri:
+        url: "http://localhost:9000/api/users/admin/init"
+        method: POST
+        body_format: json
+        body:
+          Username: "admin"
+          Password: "{{ hostvars['localhost']['root_password'] }}"
+        status_code: [200, 409]
+        timeout: 10
+      register: portainer_init
+      failed_when: false
+
+    - name: Portainer Admin Status
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Portainer Admin erstellt (admin / root_password)'
+             if portainer_init.status == 200
+             else 'Portainer Admin existiert bereits' }}
+
+# --- 3. COMPOSE STACK ORCHESTRATOR (Service-Katalog) ---
+# Deployed nur die vom Benutzer ausgewaehlten Services (aus services.yml).
+# Services mit always: true werden bereits oben (Portainer) separat behandelt.
+
+- name: Compose Stack Deployment
+  when: hostvars['localhost']['deploy_compose_stacks'] | default(false) | bool
+  block:
+    - name: Ermittle Compose-Stack User
+      ansible.builtin.set_fact:
+        compose_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+        compose_base_dir: "{{ '/home/' + hostvars[inventory_hostname]['current_student_user'] + '/docker-stacks' if hostvars[inventory_hostname]['current_student_user'] is defined else '/opt/docker-stacks' }}"
+
+    - name: Ermittle zu deployende Services (ohne always-Services)
+      ansible.builtin.set_fact:
+        services_to_deploy: >-
+          {{ docker_services
+             | rejectattr('always', 'equalto', true)
+             | selectattr('id', 'in', hostvars['localhost']['selected_services'] | default([]))
+             | sort(attribute='template')
+             | list }}
+
+    - name: Debug - Ausgewaehlte Services
+      ansible.builtin.debug:
+        msg: "Deploye Services: {{ services_to_deploy | map(attribute='name') | list }}"
+
+    - name: Erstelle Compose Stack Verzeichnisse
+      ansible.builtin.file:
+        path: "{{ compose_base_dir }}/{{ item.id }}"
+        state: directory
+        owner: "{{ compose_user }}"
+        group: "{{ compose_user }}"
+        mode: '0755'
+      loop: "{{ services_to_deploy }}"
+
+    - name: Rendere Compose Templates
+      ansible.builtin.template:
+        src: "compose/{{ item.template }}"
+        dest: "{{ compose_base_dir }}/{{ item.id }}/docker-compose.yml"
+        owner: "{{ compose_user }}"
+        group: "{{ compose_user }}"
+        mode: '0644'
+      loop: "{{ services_to_deploy }}"
+
+    - name: Rendere Companion-Dateien (SQL-Init etc.)
+      ansible.builtin.template:
+        src: "compose/{{ companion }}"
+        dest: "{{ compose_base_dir }}/{{ item.id }}/{{ companion | regex_replace('\\d+-', '') | regex_replace('\\.j2$', '') }}"
+        owner: "{{ compose_user }}"
+        group: "{{ compose_user }}"
+        mode: '0644'
+      loop: "{{ services_to_deploy }}"
+      loop_control:
+        label: "{{ item.id }}"
+      vars:
+        companion: "{{ item.companions[0] }}"
+      when: item.companions | length > 0
+
+    - name: Starte Compose Stacks (in Reihenfolge)
+      ansible.builtin.command:
+        cmd: docker compose up -d
+        chdir: "{{ compose_base_dir }}/{{ item.id }}"
+      loop: "{{ services_to_deploy }}"
+      loop_control:
+        label: "{{ item.id }}"
+      register: compose_result
+      changed_when: "'Started' in compose_result.stderr or 'Created' in compose_result.stderr"

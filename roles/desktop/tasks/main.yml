@@ -1,6 +1,250 @@
 ---
-- name: Installiere Pakete (OS-spezifisch)
-  include_tasks: "{{ ansible_os_family }}.yml"
+# =============================================================================
+# DESKTOP ROLE — GUI Desktop via VNC/noVNC (Ubuntu-only)
+# Unterstützt XFCE, GNOME und KDE.
+# =============================================================================
+
+# --- 0. BENUTZER ERMITTLUNG ---
+
+- name: Setze Desktop-Benutzer
+  ansible.builtin.set_fact:
+    desktop_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
+
+- name: Ermittle Desktop-Benutzer UID
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ desktop_user }}"
+
+- name: Setze Desktop UID Variable
+  ansible.builtin.set_fact:
+    desktop_uid: "{{ getent_passwd[desktop_user][1] }}"
+
+# --- 1. REPOSITORIES & UPDATES ---
+
+- name: Stelle sicher, dass 'software-properties-common' installiert ist
+  ansible.builtin.apt:
+    name: software-properties-common
+    state: present
+
+- name: Aktiviere Universe Repository (Robust via Command)
+  ansible.builtin.command:
+    cmd: add-apt-repository universe -y
+  changed_when: false
+
+- name: Update Cache & Full Upgrade (Verhindert Update-Popups)
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: dist
+    cache_valid_time: 3600
+
+# --- 2. LOKALISIERUNG (DEUTSCH) ---
+
+- name: Installiere Deutsche Sprachpakete (System & GNOME)
+  ansible.builtin.apt:
+    name:
+      - language-pack-de
+      - language-pack-de-base
+      - language-pack-gnome-de
+    state: present
+
+- name: Generiere Locale de_DE.UTF-8
+  community.general.locale_gen:
+    name: de_DE.UTF-8
+    state: present
+
+- name: Setze Standard-Locale auf Deutsch
+  ansible.builtin.command: localectl set-locale LANG=de_DE.UTF-8
+  changed_when: false
+
+- name: Konfiguriere Tastaturlayout in /etc/default/keyboard
+  ansible.builtin.lineinfile:
+    path: /etc/default/keyboard
+    regexp: '^XKBLAYOUT='
+    line: 'XKBLAYOUT="de"'
+  become: true
+
+- name: Wende Tastaturlayout an (Console Setup)
+  ansible.builtin.command: setupcon
+  become: true
+  changed_when: false
+
+# --- 3. CLEANUP (Popups entfernen) ---
+
+- name: Entferne nervige GNOME Erst-Einrichtungs-Tools
+  ansible.builtin.apt:
+    name:
+      - gnome-initial-setup
+      - update-notifier
+      - update-manager-core
+    state: absent
+    purge: true
+
+- name: Installiere dbus-x11 für GNOME Konfiguration
+  ansible.builtin.apt:
+    name: dbus-x11
+    state: present
+
+# --- 4. FIREFOX (NATIVE) ---
+
+- name: Entferne Firefox Snap
+  community.general.snap:
+    name: firefox
+    state: absent
+  ignore_errors: true
+
+- name: Füge Mozilla Team PPA hinzu
+  ansible.builtin.apt_repository:
+    repo: ppa:mozillateam/ppa
+    state: present
+
+- name: Priorisiere Mozilla PPA
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/mozilla-firefox
+    content: |
+      Package: *
+      Pin: release o=LP-PPA-mozillateam
+      Pin-Priority: 1001
+    mode: '0644'
+
+- name: Installiere Firefox (.deb)
+  ansible.builtin.apt:
+    name: firefox
+    state: present
+
+# --- 5. BASIS & DESKTOP PAKETE ---
+
+- name: Installiere Desktop-Basis
+  ansible.builtin.apt:
+    name:
+      - tigervnc-standalone-server
+      - novnc
+      - python3-websockify
+      - python3-numpy
+      - libreoffice
+      - evince
+      - libfuse2
+      - gpg
+      - wget
+      - apt-transport-https
+    state: present
+
+- name: Installiere XFCE
+  ansible.builtin.apt:
+    name: [xfce4, xfce4-goodies]
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'xfce'
+
+- name: Installiere GNOME
+  ansible.builtin.apt:
+    name: [ubuntu-gnome-desktop]
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Deaktiviere GNOME PopUps und Willkommens-Screens
+  ansible.builtin.shell: |
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy remember-app-usage false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy remember-recent-files false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy send-software-usage-stats false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.privacy report-technical-problems false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.notifications show-banners false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.notifications show-in-lock-screen false
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.desktop.wm.preferences focus-mode 'click'
+    sudo -u {{ ansible_user }} dbus-launch gsettings set org.gnome.system.location enabled false
+  become: true
+  changed_when: false
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Erstelle .config Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+  loop:
+    - /home/{{ ansible_user }}/.config
+    - /home/{{ ansible_user }}/.config/autostart
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Erstelle gnome-initial-setup-done Marker
+  ansible.builtin.file:
+    path: /home/{{ ansible_user }}/.config/gnome-initial-setup-done
+    state: touch
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Deaktiviere Ordner-Umbenennungs-Dialog (user-dirs.conf)
+  ansible.builtin.copy:
+    content: "enabled=False\n"
+    dest: /home/{{ ansible_user }}/.config/user-dirs.conf
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Verstecke Update-Notifier im Autostart
+  ansible.builtin.copy:
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Exec=update-notifier
+      Hidden=true
+    dest: /home/{{ ansible_user }}/.config/autostart/update-notifier.desktop
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  when: hostvars['localhost']['desktop_env'] == 'gnome'
+
+- name: Installiere KDE Plasma
+  ansible.builtin.apt:
+    name: [kde-plasma-desktop, plasma-nm]
+    state: present
+  when: hostvars['localhost']['desktop_env'] == 'kde'
+
+# --- 6. VS CODE DESKTOP ---
+
+- name: Download Microsoft GPG Key
+  ansible.builtin.get_url:
+    url: https://packages.microsoft.com/keys/microsoft.asc
+    dest: /usr/share/keyrings/microsoft.asc
+    mode: '0644'
+
+- name: Erstelle VS Code Repo
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/vscode.sources
+    content: |
+      Types: deb
+      URIs: https://packages.microsoft.com/repos/code
+      Suites: stable
+      Components: main
+      Architectures: amd64,arm64,armhf
+      Signed-By: /usr/share/keyrings/microsoft.asc
+    mode: '0644'
+
+- name: Installiere VS Code
+  ansible.builtin.apt:
+    name: code
+    state: present
+    update_cache: true
+
+# --- 7. INTELLIJ ---
+
+- name: Installiere IntelliJ IDEA Community (Snap)
+  community.general.snap:
+    name: intellij-idea-community
+    classic: true
+    state: present
+
+# --- 8. NEXTCLOUD DESKTOP GUI ---
+
+- name: Installiere Nextcloud Desktop GUI
+  ansible.builtin.apt:
+    name: nextcloud-desktop
+    state: present
+
+# --- 9. POLKIT REGELN ---
 
 - name: Erstelle Polkit Regel für Colord (Verhindert Auth-Popup)
   ansible.builtin.copy:
@@ -11,7 +255,7 @@
              action.id == "org.freedesktop.color-manager.create-profile" ||
              action.id == "org.freedesktop.color-manager.modify-device" ||
              action.id == "org.freedesktop.color-manager.modify-profile") &&
-            subject.isInGroup("{{ ansible_user }}")) {
+            subject.isInGroup("{{ desktop_user }}")) {
             return polkit.Result.YES;
         }
       });
@@ -23,48 +267,49 @@
     dest: /etc/polkit-1/rules.d/03-allow-network.rules
     content: |
       polkit.addRule(function(action, subject) {
-        // Erlaubt alle NetworkManager Aktionen für den User (kein Passwort nötig)
         if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
-            subject.isInGroup("{{ ansible_user }}")) {
+            subject.isInGroup("{{ desktop_user }}")) {
             return polkit.Result.YES;
         }
       });
     mode: '0644'
   become: true
 
+# --- 10. VS CODE DESKTOP KONFIGURATION ---
+
 - name: Stelle sicher, dass lokaler Applications Ordner existiert
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.local/share/applications"
+    path: "/home/{{ desktop_user }}/.local/share/applications"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0755'
 
 - name: Kopiere VS Code Desktop Datei zum User (Override System Default)
   ansible.builtin.copy:
     src: /usr/share/applications/code.desktop
-    dest: "/home/{{ ansible_user }}/.local/share/applications/code.desktop"
+    dest: "/home/{{ desktop_user }}/.local/share/applications/code.desktop"
     remote_src: true
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0644'
-  ignore_errors: true 
+  ignore_errors: true
 
 - name: Patch VS Code im User-Kontext (Keyring Fix)
   ansible.builtin.replace:
-    path: "/home/{{ ansible_user }}/.local/share/applications/code.desktop"
+    path: "/home/{{ desktop_user }}/.local/share/applications/code.desktop"
     regexp: '^Exec=/usr/share/code/code'
     replace: 'Exec=/usr/share/code/code --password-store="basic"'
 
 - name: Setze Alias für VS Code im Terminal (für CLI Nutzung)
   ansible.builtin.lineinfile:
-    path: "/home/{{ ansible_user }}/.bashrc"
+    path: "/home/{{ desktop_user }}/.bashrc"
     regexp: '^alias code='
     line: 'alias code="code --password-store=basic"'
     create: true
-    owner: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
 
-# --- VS CODE EXTENSIONS ---
+# --- 11. VS CODE EXTENSIONS ---
 
 - name: Installiere VS Code Extensions
   ansible.builtin.command:
@@ -75,65 +320,75 @@
     - ms-azuretools.vscode-docker
     - redhat.vscode-yaml
     - eamodio.gitlens
+    - ms-vscode-remote.remote-containers
   become: true
-  become_user: "{{ ansible_user }}"
+  become_user: "{{ desktop_user }}"
   register: ext_result
   changed_when: "'successfully installed' in ext_result.stdout"
   failed_when: false
 
-# --- VNC KONFIGURATION ---
+# --- 12. VNC KONFIGURATION ---
 
 - name: Erstelle .vnc Verzeichnis
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.vnc"
+    path: "/home/{{ desktop_user }}/.vnc"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0700'
 
-- name: Setze VNC Passwort
+- name: Setze VNC Passwort für Student
   ansible.builtin.shell: |
-    echo "dhbw2025" | vncpasswd -f > /home/{{ ansible_user }}/.vnc/passwd
+    echo "{{ hostvars[inventory_hostname]['current_student_password'] }}" | vncpasswd -f > /home/{{ desktop_user }}/.vnc/passwd
   args:
-    creates: "/home/{{ ansible_user }}/.vnc/passwd"
-  become_user: "{{ ansible_user }}"
+    creates: "/home/{{ desktop_user }}/.vnc/passwd"
+  become_user: "{{ desktop_user }}"
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Setze VNC Passwort für Standard-User
+  ansible.builtin.shell: |
+    echo "{{ hostvars['localhost']['root_password'] }}" | vncpasswd -f > /home/{{ desktop_user }}/.vnc/passwd
+  args:
+    creates: "/home/{{ desktop_user }}/.vnc/passwd"
+  become_user: "{{ desktop_user }}"
+  when: hostvars['localhost']['student_mode'] not in ['1', '2']
 
 - name: Setze Berechtigung für Passwort-Datei
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.vnc/passwd"
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    path: "/home/{{ desktop_user }}/.vnc/passwd"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0600'
 
 - name: Erstelle xstartup Skript
   ansible.builtin.template:
     src: xstartup.j2
-    dest: "/home/{{ ansible_user }}/.vnc/xstartup"
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    dest: "/home/{{ desktop_user }}/.vnc/xstartup"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0755'
 
-# --- SERVICE MANAGEMENT (USER SCOPE) ---
+# --- 13. SERVICE MANAGEMENT (USER SCOPE) ---
 
 - name: Aktiviere Systemd Linger für den User
-  ansible.builtin.command: loginctl enable-linger {{ ansible_user }}
+  ansible.builtin.command: loginctl enable-linger {{ desktop_user }}
   args:
-    creates: "/var/lib/systemd/linger/{{ ansible_user }}"
+    creates: "/var/lib/systemd/linger/{{ desktop_user }}"
   become: true
 
 - name: Erstelle User Systemd Verzeichnis
   ansible.builtin.file:
-    path: "/home/{{ ansible_user }}/.config/systemd/user"
+    path: "/home/{{ desktop_user }}/.config/systemd/user"
     state: directory
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ desktop_user }}"
+    group: "{{ desktop_user }}"
     mode: '0755'
 
 - name: Kopiere VNC User Service
   ansible.builtin.template:
     src: vncserver.user.service.j2
-    dest: "/home/{{ ansible_user }}/.config/systemd/user/vncserver.service"
-    owner: "{{ ansible_user }}"
+    dest: "/home/{{ desktop_user }}/.config/systemd/user/vncserver.service"
+    owner: "{{ desktop_user }}"
     mode: '0644'
   notify: Restart VNC
 
@@ -147,11 +402,9 @@
   ansible.builtin.shell: |
     rm -f /tmp/.X1-lock
     rm -f /tmp/.X11-unix/X1
-    rm -f /home/{{ ansible_user }}/.vnc/*.pid
+    rm -f /home/{{ desktop_user }}/.vnc/*.pid
   ignore_errors: true
   changed_when: false
-
-# ... (Vorherige Tasks: VNC starten etc.) ...
 
 - name: Starte und aktiviere VNC Service (User Scope)
   ansible.builtin.systemd:
@@ -161,9 +414,9 @@
     enabled: true
     daemon_reload: true
   become: true
-  become_user: "{{ ansible_user }}"
+  become_user: "{{ desktop_user }}"
   environment:
-    XDG_RUNTIME_DIR: "/run/user/{{ ansible_user_uid | default(1000) }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ desktop_uid }}"
 
 - name: Konfiguriere noVNC Service
   ansible.builtin.template:

@@ -4,7 +4,7 @@
   listen: "Restart VNC"
   ansible.builtin.shell: |
     # Ermittle UID des Users
-    uid=$(id -u {{ ansible_user }})
+    uid=$(id -u {{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }})
     # Starte den User-Manager neu (Fixt 'D-Bus connection terminated')
     systemctl restart user@$uid.service
     # Kurze Pause damit der Socket bereit ist
@@ -17,13 +17,13 @@
   listen: "Restart VNC"
   ansible.builtin.shell: |
     # uid zur Laufzeit bestimmen, falls ansible_user_uid root liefert
-    uid=$(id -u {{ ansible_user }})
+    uid=$(id -u {{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }})
     export XDG_RUNTIME_DIR="/run/user/$uid"
     export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
     systemctl --user daemon-reload
     systemctl --user restart vncserver.service
   become: true
-  become_user: "{{ ansible_user }}"
+  become_user: "{{ hostvars[inventory_hostname]['current_student_user'] | default(ansible_user) }}"
 
 
 # --- noVNC (Unabhängig) ---

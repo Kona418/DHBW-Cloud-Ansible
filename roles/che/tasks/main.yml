@@ -1,0 +1,19 @@
+---
+# =============================================================================
+# ECLIPSE CHE ROLE — Cloud Development Environment on K3s
+# Status: SKELETON — Noch nicht implementiert
+# =============================================================================
+# TODO: Eclipse CHE via Helm auf K3s Cluster deployen
+#   1. Helm installieren (falls nicht vorhanden)
+#   2. CHE Helm Repository hinzufügen
+#   3. CHE Namespace erstellen
+#   4. CHE via Helm Chart installieren
+#   5. Ingress/Route konfigurieren
+#   6. Admin-Zugang einrichten
+
+- name: "Eclipse CHE — Noch nicht implementiert"
+  ansible.builtin.debug:
+    msg: >-
+      Eclipse CHE Installation ist noch nicht implementiert.
+      Voraussetzung: K3s Cluster muss laufen.
+      Geplant: Helm-basiertes Deployment auf K3s.
