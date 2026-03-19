@@ -86,6 +86,9 @@ fi
 read -p "VM Namens-Prefix [dhbw-lab]: " VM_PREFIX
 VM_PREFIX=${VM_PREFIX:-dhbw-lab}
 
+read -p "Security Group [default]: " SEC_GROUP
+SEC_GROUP=${SEC_GROUP:-default}
+
 # 2. Flavor Auswahl mit Tabelle und Check
 echo ""
 echo "--- Flavor Konfiguration ---"
@@ -112,13 +115,22 @@ cat > group_vars/all.yml <<EOF
 # Hinweis: Authentifizierung erfolgt über Umgebungsvariablen (openrc Datei)
 network_name: "$NET_NAME"
 keypair_name: "$KEY_NAME"
-security_group: "default"
+security_group: "$SEC_GROUP"
 vm_name_prefix: "$VM_PREFIX"
 
 # Definierte Flavors
 flavor_small: "$FLAVOR_SMALL"
 flavor_medium: "$FLAVOR_MEDIUM"
 flavor_large: "$FLAVOR_LARGE"
+
+# VS Code Extensions
+vscode_extensions:
+  - vscjava.vscode-java-pack
+  - ms-python.python
+  - ms-azuretools.vscode-docker
+  - ms-vscode-remote.remote-containers
+  - redhat.vscode-yaml
+  - eamodio.gitlens
 EOF
 
 echo ""

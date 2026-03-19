@@ -25,6 +25,11 @@
       default: "{{ vm_name_prefix | default('dhbw-lab') }}"
       private: no
 
+    - name: prompt_security_group
+      prompt: "[Basis] Security Group?"
+      default: "{{ security_group | default('default') }}"
+      private: no
+
     # --- SPECS ---
     - name: flavor_choice
       prompt: "[Specs] Groesse? (1=Small, 2=Medium, 3=Large)"
@@ -75,6 +80,7 @@
     - name: Verarbeite Basis-Variablen
       ansible.builtin.set_fact:
         vm_prefix: "{{ prompt_vm_prefix }}"
+        security_group: "{{ prompt_security_group }}"
         vm_count: 1
         deploy_mode: "{{ deploy_mode }}"
 

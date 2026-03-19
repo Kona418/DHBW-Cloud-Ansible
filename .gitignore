@@ -48,3 +48,9 @@ Thumbs.db
 *.mov
 *.wmv
 
+.vscode/
+
+*-openrc.sh
+created_vms_info.txt
+created_vms_ips.txt
+created_vms_students.txt

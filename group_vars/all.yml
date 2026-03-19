@@ -1,19 +1,19 @@
 ---
 # Environment Konfiguration
-# Generiert am Do 19. Mär 12:32:30 CET 2026
+# Generiert am Thu Mar 19 20:56:10 CET 2026
 
 # Hinweis: Authentifizierung erfolgt über Umgebungsvariablen (openrc Datei)
 network_name: "DHBW"
-keypair_name: "Jannes_Laptop_1"
+keypair_name: "Jannes_WSL_1"
 security_group: "default"
-vm_name_prefix: "CHE"
+vm_name_prefix: "Case"
 
 # Definierte Flavors
 flavor_small: "gp1.small"
 flavor_medium: "gp1.medium"
 flavor_large: "gp1.large"
 
-# VS Code Extensions (zentral fuer alle Rollen: common, desktop, vscode/code-server)
+# VS Code Extensions
 vscode_extensions:
   - vscjava.vscode-java-pack
   - ms-python.python
