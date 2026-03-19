@@ -1,6 +1,6 @@
 ---
 # Environment Konfiguration
-# Generiert am Do 5. Mär 18:57:00 CET 2026
+# Generiert am Di 17. Mär 14:11:43 CET 2026
 
 # Hinweis: Authentifizierung erfolgt über Umgebungsvariablen (openrc Datei)
 network_name: "DHBW"
@@ -12,3 +12,12 @@ vm_name_prefix: "dhbw-lab"
 flavor_small: "gp1.small"
 flavor_medium: "gp1.medium"
 flavor_large: "gp1.large"
+
+# VS Code Extensions (zentral fuer alle Rollen: common, desktop, vscode/code-server)
+vscode_extensions:
+  - vscjava.vscode-java-pack
+  - ms-python.python
+  - ms-azuretools.vscode-docker
+  - ms-vscode-remote.remote-containers
+  - redhat.vscode-yaml
+  - eamodio.gitlens

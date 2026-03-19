@@ -70,3 +70,27 @@
     current_student_data: "{{ current_student }}"
     vm_root_password: "{{ hostvars['localhost']['root_password'] }}"
   when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+# --- VS CODE EXTENSIONS FUER STUDENT ---
+
+- name: Installiere VS Code Extensions fuer Remote SSH ({{ current_student.username }})
+  ansible.builtin.command:
+    cmd: "code --install-extension {{ item }} --force --extensions-dir /home/{{ current_student.username }}/.vscode-server/extensions"
+  loop: "{{ vscode_extensions }}"
+  become: true
+  become_user: "{{ current_student.username }}"
+  register: student_ext_remote_result
+  changed_when: "'successfully installed' in student_ext_remote_result.stdout"
+  failed_when: false
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
+
+- name: Installiere VS Code Extensions fuer Desktop ({{ current_student.username }})
+  ansible.builtin.command:
+    cmd: "code --install-extension {{ item }} --force"
+  loop: "{{ vscode_extensions }}"
+  become: true
+  become_user: "{{ current_student.username }}"
+  register: student_ext_desktop_result
+  changed_when: "'successfully installed' in student_ext_desktop_result.stdout"
+  failed_when: false
+  when: hostvars['localhost']['student_mode'] in ['1', '2']
