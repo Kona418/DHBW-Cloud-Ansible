@@ -1,3 +1,8 @@
 ---
-# Eclipse CHE Handlers
-# TODO: Handler ergänzen wenn Implementierung erfolgt
+# Eclipse Che Handler
+
+- name: Restart k3s service
+  ansible.builtin.systemd:
+    name: k3s
+    daemon_reload: true
+    state: restarted

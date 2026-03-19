@@ -1,0 +1,128 @@
+{
+  "realm": "che",
+  "displayName": "Eclipse Che",
+  "enabled": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "roles": {
+    "realm": [
+      { "name": "admin" },
+      { "name": "user" }
+    ]
+  },
+  "groups": [
+    {
+      "name": "che-users",
+      "path": "/che-users",
+      "realmRoles": ["user"]
+    }
+  ],
+  "users": [
+    {
+      "username": "che",
+      "enabled": true,
+      "email": "che@che",
+      "firstName": "Eclipse",
+      "lastName": "Che",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "che", "temporary": false }],
+      "realmRoles": ["admin", "user"],
+      "groups": ["/che-users"]
+    },
+    {
+      "username": "service-account-che-private",
+      "enabled": true,
+      "serviceAccountClientId": "che-private",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "query-users",
+          "manage-users"
+        ]
+      }
+    }{% for user in hostvars['localhost']['che_generated_users'] | default([]) %},
+    {
+      "username": "{{ user.username }}",
+      "enabled": true,
+      "email": "{{ user.username }}@che",
+      "firstName": "Che",
+      "lastName": "User {{ loop.index }}",
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "{{ user.password }}", "temporary": false }],
+      "realmRoles": ["user"],
+      "groups": ["/che-users"]
+    }{% endfor %}
+  ],
+  "clients": [
+    {
+      "clientId": "che-public",
+      "name": "che-public",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["https://{{ hostvars['localhost']['che_domain'] }}/*"],
+      "webOrigins": ["+"],
+      "attributes": {
+        "post.logout.redirect.uris": "https://{{ hostvars['localhost']['che_domain'] }}/*",
+        "backchannel.logout.session.required": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "che-private",
+      "name": "che-private",
+      "secret": "{{ che_oidc_client_secret }}",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["https://{{ hostvars['localhost']['che_domain'] }}/*"],
+      "webOrigins": ["+"],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "groups"
+          }
+        },
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "che-private",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "che-client",
+      "name": "che-client",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["https://{{ hostvars['localhost']['che_domain'] }}/*"],
+      "webOrigins": ["+"]
+    }
+  ]
+}

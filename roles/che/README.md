@@ -1,6 +1,6 @@
 # Rolle: che
 
-> **Zweck:** Eclipse CHE (Cloud Development Environment) auf dem K3s-Cluster. **Status: Skeleton — noch nicht implementiert.**
+> **Zweck:** Vollautomatisches Eclipse-Che Setup auf K3s mit Ingress-Nginx, ACME (DHBW), Keycloak und OIDC-Integration.
 
 ---
 
@@ -8,149 +8,97 @@
 
 ```
 roles/che/
-├── tasks/
-│   └── main.yml        # Nur Debug-Message (Platzhalter)
 ├── handlers/
-│   └── main.yml        # Leer (Platzhalter)
+│   └── main.yml
+├── tasks/
+│   └── main.yml
+├── templates/
+│   ├── che-patch.yaml.j2
+│   ├── che-realm.json.j2
+│   ├── che-tls-certificate.yaml.j2
+│   ├── clusterissuer-acme2certifier.yaml.j2
+│   └── keycloak-app.yaml.j2
 └── vars/
-    └── main.yml        # Platzhalter-Variablen
+    └── main.yml
 ```
 
 ---
 
-## Aktueller Status
+## Reihenfolge (implementiert)
 
-Die Rolle ist ein **Skeleton** und fuehrt aktuell nur eine Debug-Nachricht aus:
+Die Rolle fuehrt die Schritte exakt in dieser Reihenfolge aus:
 
-```
-Eclipse CHE Installation ist noch nicht implementiert.
-Voraussetzung: K3s Cluster muss laufen.
-Geplant: Helm-basiertes Deployment auf K3s.
-```
-
-### Vorhandene Variablen (`vars/main.yml`)
-
-```yaml
-che_version: "latest"
-che_namespace: "eclipse-che"
-```
-
-Diese Variablen sind vorbereitet, werden aber noch nicht genutzt.
+1. **Ingress-Nginx installieren** (Helm, NodePort)
+2. **ACME Zertifikat vorbereiten**
+   - Fragt nach Domains fuer Keycloak und Che
+   - Fragt nach DHBW E-Mail
+   - Fragt ob Domains bereits im self-service fuer die K3s Master-IP eingetragen sind
+   - Installiert cert-manager
+   - Deaktiviert Traefik
+   - Erstellt `ClusterIssuer` `acme2certifier`
+3. **Keycloak auf K3s aufsetzen**
+   - Fragt nach Anzahl zusaetzlicher Che-User
+   - Rendert `che-realm.json` dynamisch
+   - Deployt Namespace, ConfigMap, Service, Deployment, Ingress (TLS)
+4. **Eclipse Che einrichten**
+   - Prueft RAM / Disk
+   - Konfiguriert K3s OIDC Parameter in `k3s.service`
+   - Restarte K3s
+   - Erstellt Che Namespace + TLS Certificate
+   - Deployt/aktualisiert Che via `chectl`
 
 ---
 
 ## Verwendung
 
-### Bedingung in `deploy.yml`
+In `deploy.yml` wird die Rolle nur ausgefuehrt, wenn Che aktiviert wurde:
 
 ```yaml
 - role: che
   when: hostvars['localhost']['install_che'] | default(false) | bool
 ```
 
-### Abhaengigkeiten
-
-CHE erfordert K3s. In `deploy.yml` wird K3s automatisch erzwungen:
-```yaml
-- name: CHE erfordert K3s
-  set_fact:
-    install_k3s: "yes"
-  when: install_che | bool
-```
+Che setzt K3s voraus. Das wird bereits in `deploy.yml` erzwungen.
 
 ---
 
-## Geplante Implementierung (aus den TODOs im Code)
+## Variablen
 
-Die vollstaendige Implementierung sollte folgende Schritte umfassen:
+Die wichtigsten Defaults aus `vars/main.yml`:
 
-### 1. Helm installieren
 ```yaml
-- name: Installiere Helm
-  ansible.builtin.shell: |
-    curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-  args:
-    creates: /usr/local/bin/helm
-  when: is_master
+che_namespace: "eclipse-che"
+che_keycloak_namespace: "keycloak"
+che_clusterissuer_name: "acme2certifier"
+che_cert_manager_manifest_url: "https://github.com/cert-manager/cert-manager/releases/download/v1.19.2/cert-manager.yaml"
+che_keycloak_image: "quay.io/keycloak/keycloak:26.4.7"
+che_keycloak_admin_user: "admin"
+che_keycloak_admin_password: "admin"
+che_oidc_client_id: "che-private"
+che_oidc_client_secret: "DHBW-Cloud-2026"
 ```
 
-### 2. CHE Helm Repository hinzufuegen
-```yaml
-- name: Fuege Eclipse CHE Helm Repo hinzu
-  ansible.builtin.shell: |
-    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-    helm repo add eclipse-che https://eclipse-che.github.io/che-operator/
-    helm repo update
-  when: is_master
-```
-
-### 3. CHE Namespace erstellen
-```yaml
-- name: Erstelle CHE Namespace
-  ansible.builtin.shell: |
-    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-    kubectl create namespace {{ che_namespace }} --dry-run=client -o yaml | kubectl apply -f -
-  when: is_master
-```
-
-### 4. CHE via Helm Chart installieren
-```yaml
-- name: Installiere Eclipse CHE
-  ansible.builtin.shell: |
-    export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-    helm upgrade --install che eclipse-che/eclipse-che \
-      --namespace {{ che_namespace }} \
-      --set cheServer.cheHost=che.{{ k3s_master_public_ip }}.nip.io \
-      --version {{ che_version }}
-  when: is_master
-```
-
-### 5. Ingress/Route konfigurieren
-K3s bringt Traefik als Ingress-Controller mit. CHE-Ingress-Ressourcen muessen entsprechend konfiguriert werden.
-
-### 6. Admin-Zugang einrichten
-CHE nutzt standardmaessig Keycloak fuer Authentifizierung. Entweder:
-- Bestehende Keycloak-Instanz (aus der docker-Rolle) anbinden
-- CHE-interne Authentifizierung konfigurieren
+Interaktive Eingaben werden zur Laufzeit abgefragt und als Facts auf `localhost` gespeichert.
 
 ---
 
-## Design-Entscheidungen (fuer die Implementierung)
+## Ergebnisdateien
 
-### Helm-basiertes Deployment
-Eclipse CHE wird offiziell via Helm Chart bereitgestellt. Alternativen (Operator, chectl) waeren moeglich, aber Helm ist:
-- Bereits in K3s-Umgebungen etabliert
-- Versionierbar und reproduzierbar
-- Einfach zu deinstallieren (`helm uninstall`)
+Nach dem Keycloak Setup wird lokal erzeugt:
 
-### Eigener Namespace
-CHE wird in einem dedizierten Namespace (`eclipse-che`) deployed. Das isoliert CHE-Ressourcen vom Rest des Clusters und erleichtert Debugging und Cleanup.
+- `created_keycloak_che_users.txt`
 
-### `is_master`-Guard
-Alle Kubernetes-Operationen laufen nur auf dem Master-Node. Worker-Nodes benoetigen keinen kubectl-Zugang.
+Diese Datei enthaelt:
 
----
-
-## Herausforderungen bei der Implementierung
-
-### DNS und Ingress
-Eclipse CHE benoetigt hostname-basiertes Routing. Im Uni-Netz ohne DNS:
-- **nip.io** nutzen: `che.<ip>.nip.io` mapped automatisch auf die IP
-- Oder: NodePort statt Ingress (weniger elegant)
-
-### Ressourcen-Bedarf
-CHE ist ressourcenhungrig. Empfohlene Cluster-Groesse:
-- Mindestens `gp1.medium` Flavor (4 CPU, 8 GB RAM)
-- Mindestens 3 Worker-Nodes
-
-### Authentifizierung
-CHE bringt standardmaessig einen eigenen Keycloak mit. Das koennte mit einer eventuell vorhandenen Keycloak-Instanz (aus der docker-Rolle) kollidieren.
+- Master-IP
+- Keycloak/Che URL
+- Admin/Basisuser Login
+- Generierte zusaetzliche Che-User mit Passwoertern
 
 ---
 
-## Bekannte Einschraenkungen
+## Hinweise
 
-- **Nicht implementiert:** Die Rolle ist aktuell nur ein Platzhalter
-- **Komplexitaet:** CHE-Deployment erfordert erheblich mehr Konfiguration als andere Rollen
-- **Ressourcen:** CHE benoetigt deutlich mehr RAM/CPU als K3s allein
-- **Wartung:** CHE hat haeufige Releases und kann bei Updates Breaking Changes haben
+- Die Rolle arbeitet nur auf dem K3s-Master (`groups['new_nodes'][0]`).
+- Fuer ACME muessen die Domains bereits auf die Master-IP zeigen.
+- Die OpenStack Security Group muss HTTP/HTTPS Verkehr erlauben.

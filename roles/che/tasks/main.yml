@@ -1,19 +1,579 @@
 ---
-# =============================================================================
-# ECLIPSE CHE ROLE — Cloud Development Environment on K3s
-# Status: SKELETON — Noch nicht implementiert
-# =============================================================================
-# TODO: Eclipse CHE via Helm auf K3s Cluster deployen
-#   1. Helm installieren (falls nicht vorhanden)
-#   2. CHE Helm Repository hinzufügen
-#   3. CHE Namespace erstellen
-#   4. CHE via Helm Chart installieren
-#   5. Ingress/Route konfigurieren
-#   6. Admin-Zugang einrichten
+# Reihenfolge gemaess Vorgabe:
+#   1) Ingress-Nginx installieren
+#   2) ACME Zertifikat einrichten
+#   3) Keycloak in K3s aufsetzen
+#   4) Eclipse Che einrichten
 
-- name: "Eclipse CHE — Noch nicht implementiert"
+- name: Setze Master-Kontext fuer CHE Setup
+  ansible.builtin.set_fact:
+    che_is_master: "{{ inventory_hostname == groups['new_nodes'][0] }}"
+    che_master_ip: "{{ groups['new_nodes'][0] }}"
+    che_master_hostname: "{{ hostvars[groups['new_nodes'][0]]['ansible_hostname'] | default(groups['new_nodes'][0]) }}"
+
+# =============================================================================
+# SCHRITT 1: INGRESS-NGINX INSTALLIEREN
+# =============================================================================
+- name: "Schritt 1/4: Ingress-Nginx Installation startet"
+  ansible.builtin.debug:
+    msg: "Schritt 1/4: Ingress-Nginx wird auf dem K3s-Master installiert."
+  when: che_is_master
+
+- name: Pruefe ob Helm vorhanden ist
+  ansible.builtin.command: helm version --short
+  register: che_helm_check
+  changed_when: false
+  failed_when: false
+  when: che_is_master
+
+- name: Installiere Helm wenn nicht vorhanden
+  ansible.builtin.shell: |
+    curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  args:
+    creates: /usr/local/bin/helm
+  when:
+    - che_is_master
+    - che_helm_check.rc != 0
+
+- name: Fuege Ingress-Nginx Helm Repository hinzu
+  ansible.builtin.command:
+    cmd: helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx --force-update
+  when: che_is_master
+
+- name: Aktualisiere Helm Repositories
+  ansible.builtin.command:
+    cmd: helm repo update
+  when: che_is_master
+
+- name: Installiere Ingress-Nginx als NodePort
+  ansible.builtin.command:
+    cmd: >-
+      helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx
+      --create-namespace
+      --namespace ingress-nginx
+      --set controller.service.type=NodePort
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: che_is_master
+
+- name: Warte bis Ingress-Nginx Controller bereit ist
+  ansible.builtin.command:
+    cmd: kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=300s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_ingress_rollout
+  retries: 10
+  delay: 10
+  until: che_ingress_rollout.rc == 0
+  changed_when: false
+  when: che_is_master
+
+# =============================================================================
+# SCHRITT 2: ACME ZERTIFIKAT EINRICHTEN
+# =============================================================================
+- name: "Schritt 2/4: Domain-Infos fuer ACME anzeigen"
+  ansible.builtin.debug:
+    msg:
+      - "Schritt 2/4: ACME Zertifikat vorbereiten"
+      - "K3s Master Node IP: {{ groups['new_nodes'][0] }}"
+      - "Bitte beide Domains auf https://self-service.dhbw.cloud/ auf diese IP eintragen."
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Frage Domain fuer Keycloak
+  ansible.builtin.pause:
+    prompt: "[ACME] Domain fuer Keycloak? (z.B. keycloak.<dein-name>.users.dhbw.site)"
+    echo: yes
+  register: che_keycloak_domain_input
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Frage Domain fuer Eclipse Che
+  ansible.builtin.pause:
+    prompt: "[ACME] Domain fuer Eclipse Che? (z.B. che.<dein-name>.users.dhbw.site)"
+    echo: yes
+  register: che_domain_input
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Frage DHBW E-Mail fuer ACME Account
+  ansible.builtin.pause:
+    prompt: "[ACME] DHBW E-Mail-Adresse fuer ClusterIssuer?"
+    echo: yes
+  register: che_acme_email_input
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Frage ob Domains in self-service eingetragen sind
+  ansible.builtin.pause:
+    prompt: >-
+      [ACME] Sind beide Domains bereits in https://self-service.dhbw.cloud/
+      fuer die Master-IP {{ groups['new_nodes'][0] }} eingetragen? (yes/no)
+    echo: yes
+  register: che_domains_registered_input
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Speichere ACME Setup Eingaben
+  ansible.builtin.set_fact:
+    che_keycloak_domain: "{{ che_keycloak_domain_input.user_input | default('', true) | trim | lower }}"
+    che_domain: "{{ che_domain_input.user_input | default('', true) | trim | lower }}"
+    che_acme_email: "{{ che_acme_email_input.user_input | default('', true) | trim | lower }}"
+  delegate_to: localhost
+  delegate_facts: true
+  run_once: true
+  become: false
+
+- name: Validiere ACME Setup Eingaben
+  ansible.builtin.assert:
+    that:
+      - hostvars['localhost']['che_keycloak_domain'] | length > 0
+      - hostvars['localhost']['che_domain'] | length > 0
+      - hostvars['localhost']['che_acme_email'] | length > 0
+      - (che_domains_registered_input.user_input | default('no', true) | trim | lower) in ['yes', 'y', 'ja', 'j']
+    fail_msg: >-
+      ACME Setup abgebrochen: Bitte Domains zuerst in self-service auf
+      die Master-IP {{ groups['new_nodes'][0] }} eintragen und dann erneut starten.
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Rendere ClusterIssuer Manifest
+  ansible.builtin.template:
+    src: clusterissuer-acme2certifier.yaml.j2
+    dest: /tmp/clusterissuer-acme2certifier.yaml
+    mode: '0600'
+  when: che_is_master
+
+- name: Installiere cert-manager
+  ansible.builtin.command:
+    cmd: "kubectl apply -f {{ che_cert_manager_manifest_url }}"
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: che_is_master
+
+- name: Warte bis cert-manager Deployment bereit ist
+  ansible.builtin.command:
+    cmd: kubectl -n cert-manager rollout status deployment/cert-manager --timeout=300s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_cert_manager_rollout
+  retries: 10
+  delay: 10
+  until: che_cert_manager_rollout.rc == 0
+  changed_when: false
+  when: che_is_master
+
+- name: Warte bis cert-manager-cainjector Deployment bereit ist
+  ansible.builtin.command:
+    cmd: kubectl -n cert-manager rollout status deployment/cert-manager-cainjector --timeout=300s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_cainjector_rollout
+  retries: 10
+  delay: 10
+  until: che_cainjector_rollout.rc == 0
+  changed_when: false
+  when: che_is_master
+
+- name: Warte bis cert-manager-webhook Deployment bereit ist
+  ansible.builtin.command:
+    cmd: kubectl -n cert-manager rollout status deployment/cert-manager-webhook --timeout=300s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_webhook_rollout
+  retries: 10
+  delay: 10
+  until: che_webhook_rollout.rc == 0
+  changed_when: false
+  when: che_is_master
+
+- name: Deaktiviere Traefik (falls vorhanden)
+  ansible.builtin.shell: |
+    if kubectl -n kube-system get deployment traefik >/dev/null 2>&1; then
+      kubectl scale deployment traefik -n kube-system --replicas=0
+    fi
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+- name: Erstelle ClusterIssuer acme2certifier
+  ansible.builtin.command:
+    cmd: kubectl apply -f /tmp/clusterissuer-acme2certifier.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: che_is_master
+
+- name: Pruefe ClusterIssuer
+  ansible.builtin.command:
+    cmd: kubectl get clusterissuer {{ che_clusterissuer_name }}
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+# =============================================================================
+# SCHRITT 3: KEYCLOAK IN K3S AUFSETZEN
+# =============================================================================
+- name: Frage Anzahl zusaetzlicher Keycloak User
+  ansible.builtin.pause:
+    prompt: "[Keycloak] Anzahl zusaetzlicher CHE User (neben 'che')? [5]"
+    echo: yes
+  register: che_user_count_input
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Speichere User-Anzahl
+  ansible.builtin.set_fact:
+    che_user_count: "{{ che_user_count_input.user_input | default('5', true) | int }}"
+  delegate_to: localhost
+  delegate_facts: true
+  run_once: true
+  become: false
+
+- name: Validiere User-Anzahl
+  ansible.builtin.assert:
+    that:
+      - hostvars['localhost']['che_user_count'] | int >= 0
+    fail_msg: "Die Anzahl zusaetzlicher Keycloak User muss >= 0 sein."
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Initialisiere zusaetzliche Keycloak User-Liste
+  ansible.builtin.set_fact:
+    che_generated_users: []
+  delegate_to: localhost
+  delegate_facts: true
+  run_once: true
+  become: false
+
+- name: Generiere zusaetzliche Keycloak User
+  ansible.builtin.set_fact:
+    che_generated_users: "{{ hostvars['localhost']['che_generated_users'] + [{'username': 'che-user-' ~ item, 'password': lookup('password', '/dev/null length=16 chars=ascii_letters,digits')}] }}"
+  loop: "{{ range(1, (hostvars['localhost']['che_user_count'] | int) + 1) | list }}"
+  delegate_to: localhost
+  delegate_facts: true
+  run_once: true
+  become: false
+
+- name: Erzeuge che-realm.json
+  ansible.builtin.template:
+    src: che-realm.json.j2
+    dest: /tmp/che-realm.json
+    mode: '0600'
+  when: che_is_master
+
+- name: Erstelle Keycloak Namespace
+  ansible.builtin.shell: |
+    kubectl create namespace {{ che_keycloak_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+- name: Erzeuge Keycloak Import ConfigMap
+  ansible.builtin.shell: |
+    kubectl -n {{ che_keycloak_namespace }} create configmap keycloak-import \
+      --from-file=che-realm.json=/tmp/che-realm.json \
+      --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+- name: Rendere Keycloak Manifest
+  ansible.builtin.template:
+    src: keycloak-app.yaml.j2
+    dest: /tmp/keycloak-app.yaml
+    mode: '0600'
+  when: che_is_master
+
+- name: Deploye Keycloak Service, Deployment und Ingress
+  ansible.builtin.command:
+    cmd: kubectl apply -f /tmp/keycloak-app.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: che_is_master
+
+- name: Warte auf Keycloak Deployment
+  ansible.builtin.command:
+    cmd: kubectl -n {{ che_keycloak_namespace }} rollout status deployment/keycloak --timeout=420s
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_keycloak_rollout
+  retries: 12
+  delay: 10
+  until: che_keycloak_rollout.rc == 0
+  changed_when: false
+  when: che_is_master
+
+- name: Pruefe Keycloak Ingress
+  ansible.builtin.command:
+    cmd: kubectl -n {{ che_keycloak_namespace }} get ingress keycloak-ingress
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+- name: Warte auf Keycloak TLS Secret (nicht-blockierend)
+  ansible.builtin.command:
+    cmd: kubectl -n {{ che_keycloak_namespace }} get secret keycloak-tls
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_keycloak_tls_secret
+  retries: 30
+  delay: 10
+  until: che_keycloak_tls_secret.rc == 0
+  changed_when: false
+  failed_when: false
+  when: che_is_master
+
+- name: Hinweis falls Keycloak TLS Secret noch fehlt
   ansible.builtin.debug:
     msg: >-
-      Eclipse CHE Installation ist noch nicht implementiert.
-      Voraussetzung: K3s Cluster muss laufen.
-      Geplant: Helm-basiertes Deployment auf K3s.
+      Keycloak TLS Secret ist noch nicht ready. Bitte spaeter pruefen mit:
+      kubectl -n {{ che_keycloak_namespace }} get secret keycloak-tls
+  when:
+    - che_is_master
+    - che_keycloak_tls_secret is defined
+    - che_keycloak_tls_secret.rc != 0
+
+- name: Speichere Keycloak User-Infos lokal
+  ansible.builtin.copy:
+    dest: "{{ playbook_dir }}/created_keycloak_che_users.txt"
+    mode: '0600'
+    content: |
+      ==============================================================================
+      CHE / KEYCLOAK USER INFORMATIONEN
+      Erstellt am: {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S"') }}
+      ==============================================================================
+
+      K3s Master IP:   {{ groups['new_nodes'][0] }}
+      Keycloak URL:    https://{{ hostvars['localhost']['che_keycloak_domain'] }}
+      Che URL:         https://{{ hostvars['localhost']['che_domain'] }}
+
+      [KEYCLOAK ADMIN]
+      Username: admin
+      Passwort: admin
+
+      [CHE REALM BASISUSER]
+      Username: che
+      Passwort: che
+
+      [ZUSAETZLICHE CHE USER]
+      {% if hostvars['localhost']['che_generated_users'] | default([]) | length == 0 %}
+      Keine zusaetzlichen User angelegt.
+      {% else %}
+      {% for user in hostvars['localhost']['che_generated_users'] | default([]) %}
+      - {{ user.username }} / {{ user.password }}
+      {% endfor %}
+      {% endif %}
+
+      ==============================================================================
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+# =============================================================================
+# SCHRITT 4: ECLIPSE CHE EINRICHTEN
+# =============================================================================
+- name: "Schritt 4/4: Eclipse Che Setup startet"
+  ansible.builtin.debug:
+    msg: "Schritt 4/4: K3s OIDC, Che Patch und chectl Deployment werden ausgefuehrt."
+  when: che_is_master
+
+- name: Pruefe RAM fuer Eclipse Che
+  ansible.builtin.assert:
+    that:
+      - ansible_memtotal_mb | int >= 4096
+    fail_msg: "Eclipse Che benoetigt mindestens 4 GB RAM auf dem Master."
+  when: che_is_master
+
+- name: Zeige aktuellen Disk-Status
+  ansible.builtin.command: df -h
+  register: che_df_output
+  changed_when: false
+  when: che_is_master
+
+- name: Ausgabe Disk-Status
+  ansible.builtin.debug:
+    var: che_df_output.stdout_lines
+  when: che_is_master
+
+- name: Lese k3s.service Datei
+  ansible.builtin.slurp:
+    src: /etc/systemd/system/k3s.service
+  register: che_k3s_service_file
+  when: che_is_master
+
+- name: Analysiere k3s.service fuer OIDC Patch
+  ansible.builtin.set_fact:
+    che_k3s_service_text: "{{ che_k3s_service_file.content | b64decode }}"
+    che_k3s_execstart_line: "{{ (che_k3s_service_file.content | b64decode | regex_search('(?m)^ExecStart=.*$')) | default('') }}"
+    che_k3s_server_line: "{{ (che_k3s_service_file.content | b64decode | regex_search('(?m)^\s*server\s*\\$')) | default('') }}"
+    che_oidc_args: "{{ '--kube-apiserver-arg=\"oidc-issuer-url=https://' + hostvars['localhost']['che_keycloak_domain'] + '/realms/che\" --kube-apiserver-arg=\"oidc-client-id=' + che_oidc_client_id + '\" --kube-apiserver-arg=\"oidc-username-claim=name\" --kube-apiserver-arg=\"oidc-username-prefix=-\"' }}"
+  when: che_is_master
+
+- name: Fuege OIDC Argumente in server-Zeile ein (bevorzugt)
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/system/k3s.service
+    regexp: '^\s*server\s*\\$'
+    line: "    server {{ che_oidc_args }} \\"
+    backup: true
+  when:
+    - che_is_master
+    - che_k3s_server_line | length > 0
+    - 'oidc-issuer-url=' not in che_k3s_service_text
+  notify: Restart k3s service
+
+- name: Fuege OIDC Argumente in ExecStart Zeile ein (Fallback)
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/system/k3s.service
+    regexp: '^ExecStart='
+    line: "{{ che_k3s_execstart_line + ' ' + che_oidc_args }}"
+    backup: true
+  when:
+    - che_is_master
+    - che_k3s_server_line | length == 0
+    - che_k3s_execstart_line | length > 0
+    - 'oidc-issuer-url=' not in che_k3s_service_text
+  notify: Restart k3s service
+
+- name: Wende ggf. k3s Handler sofort an
+  ansible.builtin.meta: flush_handlers
+  when: che_is_master
+
+- name: Warte bis K3s API nach OIDC-Aenderung wieder bereit ist
+  ansible.builtin.command:
+    cmd: kubectl get nodes
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_k3s_ready
+  retries: 15
+  delay: 10
+  until: che_k3s_ready.rc == 0
+  changed_when: false
+  when: che_is_master
+
+- name: Erstelle Eclipse Che Namespace
+  ansible.builtin.shell: |
+    kubectl create namespace {{ che_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+- name: Rendere Che TLS Certificate Manifest
+  ansible.builtin.template:
+    src: che-tls-certificate.yaml.j2
+    dest: /tmp/che-tls-certificate.yaml
+    mode: '0600'
+  when: che_is_master
+
+- name: Erstelle Che TLS Certificate
+  ansible.builtin.command:
+    cmd: kubectl apply -f /tmp/che-tls-certificate.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when: che_is_master
+
+- name: Rendere Che Patch Manifest
+  ansible.builtin.template:
+    src: che-patch.yaml.j2
+    dest: /tmp/che-patch.yaml
+    mode: '0600'
+  when: che_is_master
+
+- name: Pruefe ob chectl vorhanden ist
+  ansible.builtin.command: chectl --version
+  register: che_chectl_check
+  changed_when: false
+  failed_when: false
+  when: che_is_master
+
+- name: Installiere nodejs und npm fuer chectl
+  ansible.builtin.apt:
+    update_cache: true
+    state: present
+    name:
+      - nodejs
+      - npm
+  when:
+    - che_is_master
+    - che_chectl_check.rc != 0
+
+- name: Installiere chectl via npm
+  ansible.builtin.command:
+    cmd: npm install -g @eclipse-che/chectl
+  when:
+    - che_is_master
+    - che_chectl_check.rc != 0
+
+- name: Pruefe ob CheCluster bereits existiert
+  ansible.builtin.command:
+    cmd: kubectl -n {{ che_namespace }} get checluster eclipse-che
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_cluster_exists
+  changed_when: false
+  failed_when: false
+  when: che_is_master
+
+- name: Deploye Eclipse Che mit chectl
+  ansible.builtin.command:
+    cmd: >-
+      chectl server:deploy
+      --platform=k8s
+      --domain={{ hostvars['localhost']['che_domain'] }}
+      --che-operator-cr-patch-yaml=/tmp/che-patch.yaml
+      -n={{ che_namespace }}
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when:
+    - che_is_master
+    - che_cluster_exists.rc != 0
+
+- name: Aktualisiere existierendes CheCluster mit Patch
+  ansible.builtin.command:
+    cmd: kubectl apply -f /tmp/che-patch.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  when:
+    - che_is_master
+    - che_cluster_exists.rc == 0
+
+- name: Pruefe CheCluster
+  ansible.builtin.command:
+    cmd: kubectl -n {{ che_namespace }} get checluster eclipse-che
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  when: che_is_master
+
+- name: Pruefe Che TLS Certificate
+  ansible.builtin.command:
+    cmd: kubectl -n {{ che_namespace }} get certificate che-tls-secret
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: che_tls_cert_check
+  changed_when: false
+  failed_when: false
+  when: che_is_master
+
+- name: Abschlussinfo fuer CHE Setup
+  ansible.builtin.debug:
+    msg:
+      - "Eclipse Che Setup abgeschlossen."
+      - "Keycloak URL: https://{{ hostvars['localhost']['che_keycloak_domain'] }}"
+      - "Che URL:      https://{{ hostvars['localhost']['che_domain'] }}"
+      - "Keycloak User-Liste: {{ playbook_dir }}/created_keycloak_che_users.txt"
+      - "Falls Zertifikat noch nicht ready ist: kubectl -n {{ che_namespace }} get certificate che-tls-secret"
+  when: che_is_master

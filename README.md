@@ -7,11 +7,11 @@ Dieses semesterübergreifende Projekt ermöglicht es Studierenden und Dozenten, 
 
 ## Motivation
 
-In Vorlesungen wie *Data Engineering*, *Cloud-Computing*, *Fortgeschrittene Informatik* oder *Programmierung* verbringen Studierende oft viel Zeit mit der manuellen Installation und Konfiguration von Basis-Tools.  
+In Vorlesungen wie _Data Engineering_, _Cloud-Computing_, _Fortgeschrittene Informatik_ oder _Programmierung_ verbringen Studierende oft viel Zeit mit der manuellen Installation und Konfiguration von Basis-Tools.  
 Dieses Projekt löst das Problem durch **Infrastructure as Code (IaC)**:
 
-- **Schnelligkeit:** Eine komplette Umgebung steht in unter 10 Minuten.  
-- **Reproduzierbarkeit:** Jeder Student hat exakt die gleiche Ausgangslage.  
+- **Schnelligkeit:** Eine komplette Umgebung steht in unter 10 Minuten.
+- **Reproduzierbarkeit:** Jeder Student hat exakt die gleiche Ausgangslage.
 - **Flexibilität:** Modularer Aufbau erlaubt das An- und Abwählen von Komponenten je nach Vorlesungsbedarf.
 
 ---
@@ -23,28 +23,28 @@ Es gibt **zwei Deployment-Modi**:
 
 ### Modus 1: 1zu1 (Einzelne VMs pro Student)
 
-| Modul | Beschreibung | Zugriff / Ports |
-|--------|---------------|-----------------|
-| **Docker** | Installiert Docker Engine & Docker Compose Plugin. Fügt den User zur docker-Gruppe hinzu. | CLI |
-| **Compose-Stacks** | Portainer, PostgreSQL, Gitea, Keycloak, Mattermost — automatisch per File-Discovery bereitgestellt. | Siehe Ports unten |
-| **VS Code** | VS Code Server für Entwicklung direkt im Browser. Inklusive Extensions für Python, Java & Docker. | `http://<IP>:8080` |
-| **Jupyter** | JupyterLab Data Science Umgebung (Python, Pandas, NumPy) als Container. | `http://<IP>:8888` |
-| **Desktop** | Grafische Oberfläche (XFCE, GNOME, KDE) via noVNC. Inkl. Firefox (Native), IntelliJ & VS Code Desktop. | `http://<IP>:6080/vnc.html` |
+| Modul              | Beschreibung                                                                                           | Zugriff / Ports             |
+| ------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------- |
+| **Docker**         | Installiert Docker Engine & Docker Compose Plugin. Fügt den User zur docker-Gruppe hinzu.              | CLI                         |
+| **Compose-Stacks** | Portainer, PostgreSQL, Gitea, Keycloak, Mattermost — automatisch per File-Discovery bereitgestellt.    | Siehe Ports unten           |
+| **VS Code**        | VS Code Server für Entwicklung direkt im Browser. Inklusive Extensions für Python, Java & Docker.      | `http://<IP>:8080`          |
+| **Jupyter**        | JupyterLab Data Science Umgebung (Python, Pandas, NumPy) als Container.                                | `http://<IP>:8888`          |
+| **Desktop**        | Grafische Oberfläche (XFCE, GNOME, KDE) via noVNC. Inkl. Firefox (Native), IntelliJ & VS Code Desktop. | `http://<IP>:6080/vnc.html` |
 
 ### Modus 2: 1zuN (Cluster)
 
-| Modul | Beschreibung | Zugriff / Ports |
-|--------|---------------|-----------------|
-| **K3s** | Lightweight Kubernetes Cluster. Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443` |
-| **Eclipse CHE** | Cloud IDE auf Kubernetes (Skeleton — derzeit Platzhalter). | — |
+| Modul           | Beschreibung                                                                                              | Zugriff / Ports  |
+| --------------- | --------------------------------------------------------------------------------------------------------- | ---------------- |
+| **K3s**         | Lightweight Kubernetes Cluster. Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443`      |
+| **Eclipse CHE** | Cloud IDE auf Kubernetes mit Ingress-Nginx, ACME, Keycloak und OIDC Setup via Ansible.                    | HTTPS via Domain |
 
 ### Immer installiert
 
-| Komponente | Beschreibung |
-|-------------|---------------|
-| **Java** | OpenJDK (Version 11, 17 oder 21 wählbar, Default: 21) + Maven + Gradle |
-| **Python** | Python 3 + pip + venv |
-| **Tools** | curl, git, htop, unzip, tldr, nextcloud-client |
+| Komponente | Beschreibung                                                           |
+| ---------- | ---------------------------------------------------------------------- |
+| **Java**   | OpenJDK (Version 11, 17 oder 21 wählbar, Default: 21) + Maven + Gradle |
+| **Python** | Python 3 + pip + venv                                                  |
+| **Tools**  | curl, git, htop, unzip, tldr, nextcloud-client                         |
 
 ---
 
@@ -53,11 +53,11 @@ Es gibt **zwei Deployment-Modi**:
 Im 1zu1-Modus werden alle Docker Compose Templates unter `roles/docker/templates/compose/` automatisch erkannt und bereitgestellt.  
 **Neue Stacks hinzufügen:** Einfach eine neue `*.yml.j2`-Datei in den compose-Ordner legen. Der Dateiname bestimmt die Reihenfolge:
 
-| Prefix | Reihenfolge | Beispiel |
-|--------|-------------|----------|
-| `00-` | Infrastruktur (zuerst) | `00-portainer.yml.j2` |
-| `10-` | Basis-Dienste | `10-postgres.yml.j2` |
-| `20-` | Applikationen | `20-gitea.yml.j2`, `20-keycloak.yml.j2`, `20-mattermost.yml.j2` |
+| Prefix | Reihenfolge            | Beispiel                                                        |
+| ------ | ---------------------- | --------------------------------------------------------------- |
+| `00-`  | Infrastruktur (zuerst) | `00-portainer.yml.j2`                                           |
+| `10-`  | Basis-Dienste          | `10-postgres.yml.j2`                                            |
+| `20-`  | Applikationen          | `20-gitea.yml.j2`, `20-keycloak.yml.j2`, `20-mattermost.yml.j2` |
 
 Passwoerter für Datenbanken und Services werden **automatisch zufällig generiert**.  
 Companion-Dateien (z.B. `10-postgres-init.sql.j2`) werden als `init-databases.sql` im jeweiligen Stack-Verzeichnis abgelegt.
@@ -66,12 +66,12 @@ Companion-Dateien (z.B. `10-postgres-init.sql.j2`) werden als `init-databases.sq
 
 ## Voraussetzungen
 
-- **OpenStack Account:** Zugang zur Hochschul-Cloud erforderlich.  
+- **OpenStack Account:** Zugang zur Hochschul-Cloud erforderlich.
 - **OpenRC Datei:** Lade deine Projekt-Konfigurationsdatei (`*-openrc.sh`) aus dem OpenStack Dashboard herunter  
-  *(oben rechts → User → OpenStack RC File)*.
+  _(oben rechts → User → OpenStack RC File)_.
 - **Lokale Tools:**
-  - Linux/WSL oder macOS Umgebung  
-  - Python 3 installiert  
+  - Linux/WSL oder macOS Umgebung
+  - Python 3 installiert
   - Ansible inklusive OpenStack SDK:  
     `pip install ansible openstacksdk`
 
@@ -80,11 +80,13 @@ Companion-Dateien (z.B. `10-postgres-init.sql.j2`) werden als `init-databases.sq
 ## Installation & Nutzung
 
 ### 1. Umgebung vorbereiten
+
 Führe beim ersten Mal das Setup-Skript aus. Es fragt dich nach deinen Standardwerten (Keypair-Name, Flavors, Netzwerke) und speichert sie lokal.
 
 `./setup_env.sh`
 
 ### 2. Deployment starten
+
 Starte die VM-Erstellung über das Startskript mit deiner OpenRC-Datei.  
 Du wirst interaktiv gefragt, welche Module installiert werden sollen.
 
@@ -95,9 +97,10 @@ Du wirst interaktiv gefragt, welche Module installiert werden sollen.
 `./start.sh rv_dski_data_eng_sj_25_26_1-openrc.sh`
 
 ### 3. Zugriff & Infos
+
 Nach erfolgreichem Durchlauf erstellt das Skript folgende Dateien im Projektordner:
 
-- `created_vms_info.txt` – Enthält alle Details, URLs, Passwörter und Wiki-Hinweise  
+- `created_vms_info.txt` – Enthält alle Details, URLs, Passwörter und Wiki-Hinweise
 - `created_vms_ips.txt` – Enthält nur IP-Adressen (für Skripte oder Copy-Paste)
 - `created_vms_students.txt` – Enthält Login-Daten pro Student (nur bei Student-Modus 1 oder 2)
 
@@ -106,16 +109,18 @@ Nach erfolgreichem Durchlauf erstellt das Skript folgende Dateien im Projektordn
 ## Konfiguration (Advanced)
 
 ### Passwörter & User
-| Komponente | Benutzername | Passwort | Hinweise |
-|-------------|---------------|----------|-----------|
-| Linux (Ubuntu) | `ubuntu` | Zufällig generiert (root_password) | Gilt für sudo & Lockscreen, auf allen VMs gleich |
-| VS Code / Jupyter | — | `dhbw-code` (Default) | Kann interaktiv geändert werden |
-| VNC Desktop | — | Student-Passwort oder root_password | Je nach Student-Modus |
-| Keycloak Admin | `admin` | Zufällig generiert | Wird in `created_vms_info.txt` ausgegeben |
-| PostgreSQL | `postgres` | Zufällig generiert | Interne Nutzung durch Services |
-| Compose Services | je Service | Zufällig generiert | Alle Passwörter in `created_vms_info.txt` |
+
+| Komponente        | Benutzername | Passwort                            | Hinweise                                         |
+| ----------------- | ------------ | ----------------------------------- | ------------------------------------------------ |
+| Linux (Ubuntu)    | `ubuntu`     | Zufällig generiert (root_password)  | Gilt für sudo & Lockscreen, auf allen VMs gleich |
+| VS Code / Jupyter | —            | `dhbw-code` (Default)               | Kann interaktiv geändert werden                  |
+| VNC Desktop       | —            | Student-Passwort oder root_password | Je nach Student-Modus                            |
+| Keycloak Admin    | `admin`      | Zufällig generiert                  | Wird in `created_vms_info.txt` ausgegeben        |
+| PostgreSQL        | `postgres`   | Zufällig generiert                  | Interne Nutzung durch Services                   |
+| Compose Services  | je Service   | Zufällig generiert                  | Alle Passwörter in `created_vms_info.txt`        |
 
 ### Branding (Wallpaper)
+
 Lege ein Bild mit dem Namen `wallpaper.jpg` im Hauptordner ab.  
 Fehlt die Datei, wird ein Standardbild automatisch heruntergeladen.
 
@@ -127,27 +132,27 @@ Das Skript öffnet **keine Ports automatisch** in der OpenStack-Cloudfirewall.
 Bitte stelle im Dashboard sicher, dass unter  
 **Network → Security Groups → default → Ingress / TCP** folgende Regeln existieren:
 
-| Port | Zweck |
-|------|-------|
-| 22 | SSH |
-| 80 / 443 | HTTP / HTTPS |
-| 3000 | Gitea |
-| 5432 | PostgreSQL |
-| 8065 | Mattermost |
-| 8080 | VS Code Server |
-| 8081 | Keycloak |
-| 8888 | JupyterLab |
-| 6080 | Desktop / VNC |
-| 6443 | Kubernetes API |
-| 9443 | Portainer HTTPS |
+| Port     | Zweck           |
+| -------- | --------------- |
+| 22       | SSH             |
+| 80 / 443 | HTTP / HTTPS    |
+| 3000     | Gitea           |
+| 5432     | PostgreSQL      |
+| 8065     | Mattermost      |
+| 8080     | VS Code Server  |
+| 8081     | Keycloak        |
+| 8888     | JupyterLab      |
+| 6080     | Desktop / VNC   |
+| 6443     | Kubernetes API  |
+| 9443     | Portainer HTTPS |
 
 ---
 
 ## Roadmap / Ideen
 
-- [ ] Eclipse CHE vollständige Integration auf K3s Cluster  
-- [ ] Monitoring Stack (Prometheus / Grafana)  
-- [ ] Backup-Strategie für Volumes  
+- [ ] Eclipse CHE Hardening (Produktivbetrieb, Monitoring, Backup)
+- [ ] Monitoring Stack (Prometheus / Grafana)
+- [ ] Backup-Strategie für Volumes
 - [ ] Ubuntu 26.04 LTS Image Support (sobald verfügbar)
 
 ---
