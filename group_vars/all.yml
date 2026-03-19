@@ -12,3 +12,12 @@ vm_name_prefix: "CHE"
 flavor_small: "gp1.small"
 flavor_medium: "gp1.medium"
 flavor_large: "gp1.large"
+
+# VS Code Extensions (zentral fuer alle Rollen: common, desktop, vscode/code-server)
+vscode_extensions:
+  - vscjava.vscode-java-pack
+  - ms-python.python
+  - ms-azuretools.vscode-docker
+  - ms-vscode-remote.remote-containers
+  - redhat.vscode-yaml
+  - eamodio.gitlens

@@ -52,12 +52,7 @@
 - name: Installiere code-server Extensions
   ansible.builtin.command:
     cmd: "code-server --install-extension {{ item }}"
-  loop:
-    - vscjava.vscode-java-pack
-    - ms-python.python
-    - ms-azuretools.vscode-docker
-    - redhat.vscode-yaml
-    - eamodio.gitlens
+  loop: "{{ vscode_extensions }}"
   become: true
   become_user: "{{ codeserver_user }}"
   environment:

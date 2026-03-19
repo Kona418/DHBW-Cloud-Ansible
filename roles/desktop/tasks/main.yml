@@ -204,30 +204,7 @@
   when: hostvars['localhost']['desktop_env'] == 'kde'
 
 # --- 6. VS CODE DESKTOP ---
-
-- name: Download Microsoft GPG Key
-  ansible.builtin.get_url:
-    url: https://packages.microsoft.com/keys/microsoft.asc
-    dest: /usr/share/keyrings/microsoft.asc
-    mode: '0644'
-
-- name: Erstelle VS Code Repo
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/vscode.sources
-    content: |
-      Types: deb
-      URIs: https://packages.microsoft.com/repos/code
-      Suites: stable
-      Components: main
-      Architectures: amd64,arm64,armhf
-      Signed-By: /usr/share/keyrings/microsoft.asc
-    mode: '0644'
-
-- name: Installiere VS Code
-  ansible.builtin.apt:
-    name: code
-    state: present
-    update_cache: true
+# GPG-Key, Repo und VS Code Paket werden bereits in der common-Rolle installiert.
 
 # --- 7. INTELLIJ ---
 
@@ -314,13 +291,7 @@
 - name: Installiere VS Code Extensions
   ansible.builtin.command:
     cmd: "code --install-extension {{ item }} --force"
-  loop:
-    - vscjava.vscode-java-pack
-    - ms-python.python
-    - ms-azuretools.vscode-docker
-    - redhat.vscode-yaml
-    - eamodio.gitlens
-    - ms-vscode-remote.remote-containers
+  loop: "{{ vscode_extensions }}"
   become: true
   become_user: "{{ desktop_user }}"
   register: ext_result

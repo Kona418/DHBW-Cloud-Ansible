@@ -257,14 +257,12 @@
                 msg: >-
                   Verfuegbare Compose Services:
                   {% for svc in docker_services | rejectattr('always', 'equalto', true) | list %}
-                  {{ loop.index }}) {{ svc.name }}{% if svc.default %} [Standard]{% endif %}
+                  {{ loop.index }}) {{ svc.name }}
                   {% endfor %}
 
             - name: Frage nach Compose Services
               ansible.builtin.pause:
-                prompt: >-
-                  [Docker] Welche Services installieren?
-                  (Komma-getrennte Nummern, 'all' fuer alle, 'default' fuer Standard, 'none' fuer keine) [default]
+                prompt: "[Docker] Services? (Nummern kommagetrennt, 'all', 'none') [none]"
                 echo: yes
               register: services_input
 
@@ -275,13 +273,11 @@
             - name: Berechne ausgewaehlte Service-IDs
               ansible.builtin.set_fact:
                 raw_selected: >-
-                  {% set input = services_input.user_input | default('default', true) | trim | lower %}
-                  {% if input == 'none' %}
+                  {% set input = services_input.user_input | default('none', true) | trim | lower %}
+                  {% if input == 'none' or input == '' %}
                   {{ [] | to_json }}
                   {% elif input == 'all' %}
                   {{ selectable_services | map(attribute='id') | list | to_json }}
-                  {% elif input == '' or input == 'default' %}
-                  {{ selectable_services | selectattr('default', 'equalto', true) | map(attribute='id') | list | to_json }}
                   {% else %}
                   {% set nums = input.split(',') | map('trim') | map('int', default=0) | list %}
                   {% set result = [] %}
@@ -332,11 +328,7 @@
           block:
             - name: Frage nach DevContainers
               ansible.builtin.pause:
-                prompt: >-
-                  [Docker] DevContainer-Verzeichnis angeben?
-                  Pfad zu einem lokalen Ordner, dessen Unterverzeichnisse als
-                  DevContainer-Projekte auf die VMs kopiert werden.
-                  'none' = keine DevContainers. [./devcontainers]
+                prompt: "[Docker] DevContainer-Verzeichnis? (Pfad, 'none') [./devcontainers]"
                 echo: yes
               register: devcontainer_input
 
@@ -390,13 +382,20 @@
 
         - name: Frage nach ZIP Datei
           ansible.builtin.pause:
-            prompt: "[ZIP Upload] Pfad zu einer ZIP-Datei die auf die VMs kopiert wird{{ ' [./Archive.zip]' if default_zip_stat.stat.exists else '' }} (Enter = {{ 'Archive.zip' if default_zip_stat.stat.exists else 'keine' }})"
+            prompt: "[ZIP] ZIP-Datei? (Pfad, 'none') [{{ './Archive.zip' if default_zip_stat.stat.exists else 'none' }}]"
             echo: yes
           register: zip_input
 
         - name: Setze ZIP Pfad
           ansible.builtin.set_fact:
-            zip_file_path: "{{ zip_input.user_input | default('', true) | trim if zip_input.user_input | default('', true) | trim | length > 0 else (playbook_dir + '/Archive.zip' if default_zip_stat.stat.exists else '') }}"
+            zip_file_path: >-
+              {% set input = zip_input.user_input | default('', true) | trim %}
+              {% if input | lower == 'none' %}
+              {% elif input | length > 0 %}
+              {{ input if input.startswith('/') else playbook_dir + '/' + input }}
+              {% elif default_zip_stat.stat.exists %}
+              {{ playbook_dir }}/Archive.zip
+              {% endif %}
 
         - name: Pruefe ob ZIP Datei existiert
           ansible.builtin.stat:

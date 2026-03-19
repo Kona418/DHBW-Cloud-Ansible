@@ -187,3 +187,49 @@
     name: ssh
     state: restarted
   become: true
+
+# --- 6. VS CODE & EXTENSIONS ---
+
+- name: Download Microsoft GPG Key
+  ansible.builtin.get_url:
+    url: https://packages.microsoft.com/keys/microsoft.asc
+    dest: /usr/share/keyrings/microsoft.asc
+    mode: '0644'
+
+- name: Erstelle VS Code Repo
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/vscode.sources
+    content: |
+      Types: deb
+      URIs: https://packages.microsoft.com/repos/code
+      Suites: stable
+      Components: main
+      Architectures: amd64,arm64,armhf
+      Signed-By: /usr/share/keyrings/microsoft.asc
+    mode: '0644'
+
+- name: Installiere VS Code
+  ansible.builtin.apt:
+    name: code
+    state: present
+    update_cache: true
+
+- name: Installiere VS Code Extensions fuer Remote SSH ({{ ansible_user }})
+  ansible.builtin.command:
+    cmd: "code --install-extension {{ item }} --force --extensions-dir /home/{{ ansible_user }}/.vscode-server/extensions"
+  loop: "{{ vscode_extensions }}"
+  become: true
+  become_user: "{{ ansible_user }}"
+  register: ext_remote_result
+  changed_when: "'successfully installed' in ext_remote_result.stdout"
+  failed_when: false
+
+- name: Installiere VS Code Extensions fuer Desktop ({{ ansible_user }})
+  ansible.builtin.command:
+    cmd: "code --install-extension {{ item }} --force"
+  loop: "{{ vscode_extensions }}"
+  become: true
+  become_user: "{{ ansible_user }}"
+  register: ext_desktop_result
+  changed_when: "'successfully installed' in ext_desktop_result.stdout"
+  failed_when: false
