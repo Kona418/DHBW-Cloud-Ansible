@@ -418,7 +418,7 @@
   ansible.builtin.set_fact:
     che_k3s_service_text: "{{ che_k3s_service_file.content | b64decode }}"
     che_k3s_execstart_line: "{{ (che_k3s_service_file.content | b64decode | regex_search('(?m)^ExecStart=.*$')) | default('') }}"
-    che_k3s_server_line: "{{ (che_k3s_service_file.content | b64decode | regex_search('(?m)^\s*server\s*\\$')) | default('') }}"
+    che_k3s_server_line: "{{ (che_k3s_service_file.content | b64decode | regex_search('(?m)^\\s*server\\s*\\\\$')) | default('') }}"
     che_oidc_args: "{{ '--kube-apiserver-arg=\"oidc-issuer-url=https://' + hostvars['localhost']['che_keycloak_domain'] + '/realms/che\" --kube-apiserver-arg=\"oidc-client-id=' + che_oidc_client_id + '\" --kube-apiserver-arg=\"oidc-username-claim=name\" --kube-apiserver-arg=\"oidc-username-prefix=-\"' }}"
   when: che_is_master
 
@@ -431,7 +431,7 @@
   when:
     - che_is_master
     - che_k3s_server_line | length > 0
-    - 'oidc-issuer-url=' not in che_k3s_service_text
+    - "'oidc-issuer-url=' not in che_k3s_service_text"
   notify: Restart k3s service
 
 - name: Fuege OIDC Argumente in ExecStart Zeile ein (Fallback)
@@ -444,7 +444,7 @@
     - che_is_master
     - che_k3s_server_line | length == 0
     - che_k3s_execstart_line | length > 0
-    - 'oidc-issuer-url=' not in che_k3s_service_text
+    - "'oidc-issuer-url=' not in che_k3s_service_text"
   notify: Restart k3s service
 
 - name: Wende ggf. k3s Handler sofort an
