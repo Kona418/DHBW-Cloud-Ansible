@@ -1,0 +1,12 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: che-tls-secret
+  namespace: {{ che_namespace }}
+spec:
+  secretName: che-tls-secret
+  issuerRef:
+    name: {{ che_clusterissuer_name }}
+    kind: ClusterIssuer
+  dnsNames:
+    - {{ hostvars['localhost']['che_domain'] }}

@@ -1,5 +1,17 @@
 ---
-# Eclipse CHE Variablen
-# TODO: Konfiguration ergänzen wenn Implementierung erfolgt
-che_version: "latest"
+# Eclipse Che Variablen
 che_namespace: "eclipse-che"
+che_keycloak_namespace: "keycloak"
+che_clusterissuer_name: "acme2certifier"
+
+# Quellen/Versionen gemaess Anleitung
+che_cert_manager_manifest_url: "https://github.com/cert-manager/cert-manager/releases/download/v1.19.2/cert-manager.yaml"
+che_keycloak_image: "quay.io/keycloak/keycloak:26.4.7"
+
+# Keycloak Default Zugang (wie in Anleitung)
+che_keycloak_admin_user: "admin"
+che_keycloak_admin_password: "admin"
+
+# OIDC Konfiguration fuer K3s/CHE
+che_oidc_client_id: "che-private"
+che_oidc_client_secret: "DHBW-Cloud-2026"
