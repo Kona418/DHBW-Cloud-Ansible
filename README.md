@@ -27,7 +27,7 @@ Es gibt **zwei Deployment-Modi**:
 | ------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------- |
 | **Docker**         | Installiert Docker Engine & Docker Compose Plugin. Fügt den User zur docker-Gruppe hinzu.              | CLI                         |
 | **Compose-Stacks** | Portainer, PostgreSQL, Gitea, Keycloak, Mattermost — automatisch per File-Discovery bereitgestellt.    | Siehe Ports unten           |
-| **VS Code**        | VS Code Server für Entwicklung direkt im Browser. Inklusive Extensions für Python, Java & Docker.      | `http://<IP>:8080`          |
+| **VS Code**        | VS Code Server für Entwicklung direkt im Browser. Inklusive Extensions für Java, Python, Docker, YAML, GitLens & Dev Containers. | `http://<IP>:8080`          |
 | **Jupyter**        | JupyterLab Data Science Umgebung (Python, Pandas, NumPy) als Container.                                | `http://<IP>:8888`          |
 | **Desktop**        | Grafische Oberfläche (XFCE, GNOME, KDE) via noVNC. Inkl. Firefox (Native), IntelliJ & VS Code Desktop. | `http://<IP>:6080/vnc.html` |
 
@@ -38,13 +38,15 @@ Es gibt **zwei Deployment-Modi**:
 | **K3s**         | Lightweight Kubernetes Cluster. Automatische Master/Worker-Erkennung & lokaler `kubectl` Config-Download. | Port `6443`      |
 | **Eclipse CHE** | Cloud IDE auf Kubernetes mit Ingress-Nginx, ACME, Keycloak und OIDC Setup via Ansible.                    | HTTPS via Domain |
 
+> **Hinweis:** Das automatische CHE-Deployment ist experimentell. In der DHBW Cloud kam es wiederholt zu Problemen, die manuelle Eingriffe erforderten.
+
 ### Immer installiert
 
 | Komponente | Beschreibung                                                           |
 | ---------- | ---------------------------------------------------------------------- |
 | **Java**   | OpenJDK (Version 11, 17 oder 21 wählbar, Default: 21) + Maven + Gradle |
 | **Python** | Python 3 + pip + venv                                                  |
-| **Tools**  | curl, git, htop, unzip, tldr, nextcloud-client                         |
+| **Tools**  | curl, git, htop, unzip, tldr, lsd, bat, nextcloud-desktop-cmd           |
 
 ---
 
@@ -113,16 +115,15 @@ Nach erfolgreichem Durchlauf erstellt das Skript folgende Dateien im Projektordn
 | Komponente        | Benutzername | Passwort                            | Hinweise                                         |
 | ----------------- | ------------ | ----------------------------------- | ------------------------------------------------ |
 | Linux (Ubuntu)    | `ubuntu`     | Zufällig generiert (root_password)  | Gilt für sudo & Lockscreen, auf allen VMs gleich |
-| VS Code / Jupyter | —            | `dhbw-code` (Default)               | Kann interaktiv geändert werden                  |
+| VS Code / Jupyter | —            | Zufällig generiert                  | Wird in `created_vms_info.txt` ausgegeben        |
 | VNC Desktop       | —            | Student-Passwort oder root_password | Je nach Student-Modus                            |
 | Keycloak Admin    | `admin`      | Zufällig generiert                  | Wird in `created_vms_info.txt` ausgegeben        |
 | PostgreSQL        | `postgres`   | Zufällig generiert                  | Interne Nutzung durch Services                   |
 | Compose Services  | je Service   | Zufällig generiert                  | Alle Passwörter in `created_vms_info.txt`        |
 
-### Branding (Wallpaper)
+### VS Code Desktop & Extensions
 
-Lege ein Bild mit dem Namen `wallpaper.jpg` im Hauptordner ab.  
-Fehlt die Datei, wird ein Standardbild automatisch heruntergeladen.
+VS Code Desktop wird auf **allen** VMs automatisch installiert (über die `common`-Rolle), inklusive Extensions für Java, Python, Docker, YAML, GitLens und Dev Containers. Die Extensions werden sowohl für Remote-SSH als auch für Desktop-Nutzung bereitgestellt.
 
 ---
 

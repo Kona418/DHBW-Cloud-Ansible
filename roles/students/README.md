@@ -50,6 +50,11 @@ Keine `vars/`, `handlers/` oder `templates/` — die Rolle ist komplett self-con
    - `current_student_data` — Gesamtes Student-Objekt (Vorname, Nachname, Kurs, etc.)
    - `vm_root_password` — Root-Passwort (Convenience-Copy)
 
+7. **VS Code Extensions fuer Student**
+   - Installiert VS Code Extensions fuer Remote-SSH (`--extensions-dir ~/.vscode-server/extensions`) fuer den Student-User
+   - Installiert VS Code Extensions fuer Desktop-Nutzung (`--force`) fuer den Student-User
+   - Extensions werden aus `vscode_extensions` (definiert in `group_vars/all.yml`) geladen
+
 ---
 
 ## Verwendung
@@ -71,6 +76,7 @@ Wird nur ausgefuehrt wenn ein Student-Modus aktiv ist (1 = Generisch, 2 = CSV).
 | `students_info` | `hostvars['localhost']` | Liste der Student-Objekte mit Username + Passwort |
 | `root_password` | `hostvars['localhost']` | Root-Passwort |
 | `install_docker` | `hostvars['localhost']` | Bool: Docker installiert? |
+| `vscode_extensions` | `group_vars/all.yml` | Liste der VS Code Extensions (6 Stueck) |
 
 ### Student-Objekt Struktur
 

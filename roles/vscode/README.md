@@ -1,6 +1,6 @@
 # Rolle: vscode
 
-> **Zweck:** Installiert code-server (VS Code im Browser) auf Port 8080 mit Passwort-Authentifizierung und vorinstallierten Extensions fuer Java, Python und Docker-Entwicklung.
+> **Zweck:** Installiert code-server (VS Code im Browser) auf Port 8080 mit Passwort-Authentifizierung und vorinstallierten Extensions fuer Java, Python, Docker, YAML, GitLens und Dev Containers.
 
 ---
 
@@ -28,7 +28,7 @@ roles/vscode/
 4. **Konfiguration rendern** — `config.yaml.j2` mit Passwort und Bind-Adresse
 5. **Service starten** — `code-server@<user>` Systemd-Service aktivieren
 6. **Auf Port 8080 warten** — Health-Check vor Extension-Installation
-7. **Extensions installieren** — Java Pack, Python, Docker, YAML, GitLens
+7. **Extensions installieren** — Java Pack, Python, Docker, YAML, GitLens, Dev Containers
 8. **Service neustarten** — Damit Extensions geladen werden
 
 ### Zugriff
@@ -85,8 +85,11 @@ user-data-dir: /home/{{ codeserver_user }}/.local/share/code-server
 | `vscjava.vscode-java-pack` | Java Extension Pack (Debugger, IntelliSense, Maven) |
 | `ms-python.python` | Python Extension (Linting, Debugging, IntelliSense) |
 | `ms-azuretools.vscode-docker` | Docker Extension (Dockerfile, Compose, Container-Management) |
+| `ms-vscode-remote.remote-containers` | Dev Containers (Remote Container-Entwicklung) |
 | `redhat.vscode-yaml` | YAML Language Support |
 | `eamodio.gitlens` | Git Supercharged (Blame, History, Diff) |
+
+Die Extensions werden aus der Variable `vscode_extensions` in `group_vars/all.yml` geladen.
 
 ### Produzierte Ergebnisse
 
@@ -131,7 +134,15 @@ Es gibt zwei separate Tasks fuer die Config-Verzeichnis-Erstellung (Student vs. 
 ## Erweiterungsmoeglichkeiten
 
 ### Weitere Extensions
-Einfach zur `loop`-Liste im Extension-Installations-Task hinzufuegen:
+Einfach zur Variable `vscode_extensions` in `group_vars/all.yml` hinzufuegen:
+```yaml
+vscode_extensions:
+  - vscjava.vscode-java-pack
+  - ms-python.python
+  - meine-neue.extension    # ← hier hinzufuegen
+```
+
+Alternativ direkt zur `loop`-Liste im Extension-Installations-Task:
 ```yaml
 - name: Installiere code-server Extensions
   ansible.builtin.command:

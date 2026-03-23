@@ -36,7 +36,7 @@ start.sh → sources OpenRC → ansible-playbook deploy.yml
 | Rolle              | Modus | Bedingung                               | Abhaengigkeiten    | Beschreibung                                                    |
 | ------------------ | ----- | --------------------------------------- | ------------------ | --------------------------------------------------------------- |
 | **infrastructure** | Beide | Immer (Play 1)                          | OpenStack SDK      | OpenStack-VM-Provisioning mit Retry-Logik                       |
-| **common**         | Beide | Immer                                   | —                  | Ubuntu-Basis-Setup (Pakete, Swap, SSH, Timezone)                |
+| **common**         | Beide | Immer                                   | —                  | Ubuntu-Basis-Setup (Pakete, Swap, SSH, Timezone, VS Code Desktop + Extensions) |
 | **docker**         | 1zu1  | `install_docker` oder `install_jupyter` | common             | Docker Engine + Compose + Service-Katalog                       |
 | **students**       | 1zu1  | `student_mode` in [1, 2]                | common             | Linux-User pro Student anlegen                                  |
 | **desktop**        | 1zu1  | `desktop_env` != none                   | common, (students) | GUI-Desktop via TigerVNC + noVNC                                |
@@ -55,7 +55,7 @@ start.sh → sources OpenRC → ansible-playbook deploy.yml
 
 Die Reihenfolge in `deploy.yml` (Play 2) ist bewusst gewaehlt:
 
-1. **common** — Basis muss zuerst stehen (Pakete, SSH, User)
+1. **common** — Basis muss zuerst stehen (Pakete, SSH, User, VS Code Desktop + Extensions)
 2. **docker** — Vor students, da students den Docker-Daemon neustartet
 3. **students** — Setzt `current_student_user` Fact fuer alle nachfolgenden Rollen
 4. **desktop** — Nutzt `current_student_user` fuer VNC-User

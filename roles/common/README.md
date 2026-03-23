@@ -28,7 +28,7 @@ roles/common/
 2. **Paketverwaltung**
    - Wartet auf Cloud-Init-Fertigstellung (`/var/lib/cloud/instance/boot-finished`)
    - Aktiviert das `universe` Repository
-   - Installiert Basispakete: `curl`, `git`, `htop`, `unzip`, `zip`, `software-properties-common`, `acl`, `tldr`, `lsd`, `bat`
+   - Installiert Basispakete: `curl`, `git`, `htop`, `unzip`, `zip`, `software-properties-common`, `acl`, `tldr`, `lsd`, `bat`, `lsd`, `bat`
    - Installiert Python-Stack: `python3-full`, `python3-pip`, `python3-venv`, `build-essential`
    - Installiert Java (OpenJDK 11/17/21) + Maven + Gradle (optional, abhaengig von `java_version`)
    - Installiert `nextcloud-desktop-cmd` (BWSynch&Share CLI)
@@ -47,6 +47,13 @@ roles/common/
    - Deaktiviert `ChallengeResponseAuthentication`
    - Neustart des SSH-Dienstes
 
+6. **VS Code Desktop & Extensions**
+   - Installiert Microsoft GPG Key und VS Code Repository
+   - Installiert VS Code Desktop (`code`) Paket via apt
+   - Installiert VS Code Extensions fuer Remote-SSH (`--extensions-dir ~/.vscode-server/extensions`) fuer `ansible_user`
+   - Installiert VS Code Extensions fuer Desktop-Nutzung (`--force`) fuer `ansible_user`
+   - Extensions werden aus `vscode_extensions` (definiert in `group_vars/all.yml`) geladen
+
 ---
 
 ## Verwendung
@@ -60,6 +67,7 @@ Die Rolle wird **immer** in Play 2 von `deploy.yml` ausgefuehrt — sie hat kein
 | `root_password` | `hostvars['localhost']` | Generiertes Passwort fuer alle User |
 | `java_version` | `hostvars['localhost']` | `11`, `17`, `21` oder `none` |
 | `ansible_user` | Ansible-Fakt | Standard SSH-User (`ubuntu`) |
+| `vscode_extensions` | `group_vars/all.yml` | Liste der VS Code Extensions (6 Stueck) |
 
 ### Produzierte Ergebnisse
 
@@ -67,6 +75,7 @@ Die Rolle wird **immer** in Play 2 von `deploy.yml` ausgefuehrt — sie hat kein
 - SSH-Zugang mit Passwort moeglich (fuer `ubuntu` und `root`)
 - 4 GB Swap aktiv
 - Timezone auf Berlin gesetzt
+- VS Code Desktop installiert und Extensions fuer Remote-SSH + Desktop vorinstalliert
 
 ---
 
@@ -85,7 +94,7 @@ Die Swap-Erstellung nutzt ein Shell-Script (`fallocate`, `mkswap`, `swapon`) sta
 Im 1zuN-Cluster-Modus ist `java_version` auf `none` gesetzt (K3s-Nodes brauchen kein Java). Der `when`-Guard verhindert unnoetige Paketinstallation auf Cluster-Nodes.
 
 ### `vars/main.yml` existiert, wird aber nicht genutzt
-Die Datei definiert eine `system_packages`-Liste, aber die Tasks verwenden inline Paketlisten. **Empfehlung fuer zukuenftige Ueberarbeitung:** Die Listen nach `vars/main.yml` migrieren fuer bessere Wartbarkeit.
+Die Datei definiert eine `system_packages`-Liste (aktuell 6 Basispakete: `curl`, `git`, `htop`, `unzip`, `python3-venv`, `software-properties-common`), aber die Tasks verwenden deutlich umfangreichere inline Paketlisten (inkl. `zip`, `acl`, `tldr`, `lsd`, `bat`, `python3-full`, `build-essential`). **Empfehlung fuer zukuenftige Ueberarbeitung:** Die Listen nach `vars/main.yml` migrieren fuer bessere Wartbarkeit.
 
 ---
 

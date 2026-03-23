@@ -9,7 +9,7 @@
 ```
 roles/desktop/
 ├── tasks/
-│   └── main.yml                        # 438 Zeilen — groesste Rolle im Projekt
+│   └── main.yml                        # 408 Zeilen — groesste Rolle im Projekt
 ├── handlers/
 │   └── main.yml                        # VNC + noVNC Restart-Handler
 └── templates/
@@ -32,7 +32,7 @@ roles/desktop/
 6. **Desktop-Basis** — TigerVNC, noVNC, websockify, LibreOffice, Evince
 7. **Desktop-Umgebung** — XFCE, GNOME oder KDE installieren
 8. **GNOME-Tweaks** — Privacy-Settings, Notifications, Location deaktivieren; Setup-Done-Marker
-9. **VS Code Desktop** — Installation aus Microsoft-Repo, Keyring-Fix (`--password-store="basic"`)
+6. **VS Code Desktop** — GPG-Key, Repo und Paketinstallation erfolgen bereits in der **common-Rolle**. Die desktop-Rolle konfiguriert nur den Keyring-Fix (`--password-store="basic"`)
 10. **IntelliJ** — Community Edition via Snap (classic)
 11. **Nextcloud Desktop GUI** — BWSynch&Share Integration
 12. **Polkit-Regeln** — Colord + NetworkManager Auth-Popups unterdruecken
@@ -124,7 +124,10 @@ Ubuntu 22.04+ liefert Firefox als Snap. Die Rolle entfernt den Snap und installi
 - Snap-Dateisystem-Isolation verursacht Probleme mit Downloads
 - Pin-Priority 1001 stellt sicher, dass apt immer die PPA-Version bevorzugt
 
-### VS Code `--password-store="basic"`
+### VS Code Desktop Installation in common-Rolle verschoben
+Die Installation von VS Code Desktop (GPG-Key, Repo, Paket) wurde in die **common-Rolle** verlagert, da VS Code Desktop auch fuer Remote-SSH-Nutzer und Studenten relevant ist. Die desktop-Rolle kuemmert sich nur noch um die Desktop-spezifische Konfiguration (Keyring-Fix, `.desktop`-Datei-Patch, Bash-Alias).
+
+### VS Code Keyring-Fix (`--password-store="basic"`)
 VS Code Desktop nutzt standardmaessig den GNOME-Keyring, der in VNC-Sessions oft nicht funktioniert. Der Fix: `--password-store="basic"` wird sowohl in der `.desktop`-Datei als auch als bash-Alias gesetzt.
 
 ### GNOME Privacy-Settings vorab deaktivieren
