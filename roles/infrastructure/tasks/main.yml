@@ -29,7 +29,7 @@
 
 # SCHRITT 3: Inventory und SSH
 - name: Registriere VMs im Inventar (Interne IP)
-  add_host:
+  ansible.builtin.add_host:
     name: "{{ item.server.addresses[network_name][0].addr }}"
     groups: new_nodes
     ansible_user: "{{ vm_user }}"
@@ -38,7 +38,7 @@
   loop: "{{ _provisioned_servers }}"
 
 - name: Warte auf SSH (Interne IP)
-  wait_for:
+  ansible.builtin.wait_for:
     host: "{{ item.server.addresses[network_name][0].addr }}"
     port: 22
     search_regex: OpenSSH
@@ -47,6 +47,6 @@
   loop: "{{ _provisioned_servers }}"
 
 - name: Debug Output
-  debug:
+  ansible.builtin.debug:
     msg: "VM {{ item.server.name }} läuft auf {{ item.server.addresses[network_name][0].addr }}"
   loop: "{{ _provisioned_servers }}"

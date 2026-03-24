@@ -9,16 +9,17 @@
   ansible.builtin.user:
     name: "{{ ansible_user }}"
     password: "{{ hostvars['localhost']['root_password'] | password_hash('sha512') }}"
-    # Fügt den User zur sudo-Gruppe hinzu
     groups: sudo
     append: yes
     shell: /bin/bash
+  no_log: true
   become: true
 
 - name: Setze Root-Passwort
   ansible.builtin.user:
     name: root
     password: "{{ hostvars['localhost']['root_password'] | password_hash('sha512') }}"
+  no_log: true
   become: true
 
 # --- 2. PAKETVERWALTUNG (Ubuntu) ---
@@ -136,6 +137,7 @@
     name: Europe/Berlin
 
 # --- 5. SSH-KONFIGURATION ---
+# Lab-Umgebung: Passwort-Auth + Root-Login bewusst aktiviert.
 - name: Erlaube Passwort-Authentifizierung per SSH
   ansible.builtin.lineinfile:
     path: /etc/ssh/sshd_config

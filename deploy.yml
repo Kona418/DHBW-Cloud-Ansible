@@ -72,7 +72,6 @@
       ansible.builtin.pip:
         name: passlib
         state: present
-      ignore_errors: true
 
     # =================================================================
     # GEMEINSAME VARIABLEN
@@ -95,6 +94,7 @@
     - name: Generiere zentrales Root-Passwort
       ansible.builtin.set_fact:
         root_password: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+      no_log: true
 
     # =================================================================
     # SERVICE-PASSWOERTER GENERIEREN (fuer Compose-Stacks)
@@ -106,9 +106,10 @@
         db_keycloak_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
         db_mattermost_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
         keycloak_admin_user: "admin"
-        keycloak_admin_password: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
-        vscode_pass: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
-        jupyter_pass: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}"
+        keycloak_admin_password: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+        vscode_pass: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+        jupyter_pass: "{{ lookup('password', '/dev/null length=20 chars=ascii_letters,digits') }}"
+      no_log: true
 
     # =================================================================
     # MODUS 1zu1: EINZELNE VMs
@@ -120,7 +121,6 @@
         - name: Frage nach Student-Modus
           ansible.builtin.pause:
             prompt: "[Studenten] Modus? (0=Keine, 1=Generisch, 2=CSV) [0]"
-            echo: yes
           register: student_mode_input
 
         - name: Setze Student-Modus
@@ -134,7 +134,7 @@
             fail_msg: "Student-Modus muss 0, 1 oder 2 sein."
 
         # --- CSV VERARBEITUNG ---
-        - name: CSV Verarbeitung
+        - name: CSV VerarbeitungFQC
           when: student_mode == '2'
           block:
             - name: Frage nach CSV-Pfad
@@ -528,7 +528,6 @@
             selected_services: []
             zip_file_path: ""
             install_zipupload: false
-            # K3s nutzt eigenes containerd — kein Docker noetig
             install_docker: "no"
             deploy_compose_stacks: false
 
