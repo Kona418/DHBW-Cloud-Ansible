@@ -54,3 +54,6 @@ Thumbs.db
 created_vms_info.txt
 created_vms_ips.txt
 created_vms_students.txt
+
+kubeconfig_dhbw
+*/kubeconfig_dhbw
